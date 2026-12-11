@@ -45,11 +45,33 @@ async def build_ctx(cfg: Config) -> Ctx:
     return ctx
 
 
-async def background_loop(ctx: Ctx) -> None:
+async def ensure_webhook(ctx: Ctx) -> None:
+    """Տեղադրում է webhook-ը, եթե այն բացակայում է կամ այլ հասցե ունի (օր.՝ հին բոտը փոխել է)։"""
+    cfg = ctx.cfg
+    if not cfg.public_url:
+        log.warning("PUBLIC_URL չկա․ webhook-ը չի տեղադրվել")
+        return
+    want = cfg.public_url + "/webhook"
+    info = (await ctx.tg.call("getWebhookInfo")).get("result") or {}
+    if info.get("url") == want:
+        return
+    r = await ctx.tg.call("setWebhook", url=want, secret_token=cfg.webhook_secret,
+                          allowed_updates=ALLOWED_UPDATES, drop_pending_updates=False)
+    if r.get("ok"):
+        log.info("Webhook set → %s", want)
+    else:
+        await log_error(ctx, f"setWebhook failed: {r.get('description')}", want)
+
+
+async def background_loop(ctx: Ctx, webhook: bool = True) -> None:
     """Ամեն 15 վրկ՝ որոնման ալիքներ, ժամկետանց պատվերներ, ծանուցումներ, մաքրում։"""
     last_cleanup = now()
+    last_hook_check = now()
     while True:
         try:
+            if webhook and now() - last_hook_check > timedelta(minutes=5):
+                await ensure_webhook(ctx)
+                last_hook_check = now()
             await escalate_orders(ctx)
             await process_broadcasts(ctx, budget_sec=10)
             if now() - last_cleanup > timedelta(hours=6):
@@ -88,18 +110,17 @@ def create_app() -> Starlette:
     async def info(_: Request) -> Response:
         r = await state["ctx"].tg.call("getWebhookInfo")
         res = r.get("result") or {}
-        return JSONResponse({k: res.get(k) for k in ("url", "pending_update_count", "last_error_date", "last_error_message")})
+        out = {k: res.get(k) for k in ("url", "pending_update_count", "last_error_date", "last_error_message")}
+        out["expected_url"] = (cfg.public_url + "/webhook") if cfg.public_url else None
+        errors = await state["ctx"].db.fetch("SELECT time, error FROM logs ORDER BY id DESC LIMIT 3")
+        out["recent_errors"] = [f"{e['time']}: {str(e['error'])[:300]}" for e in errors]
+        return JSONResponse(out)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Starlette):
         ctx = await build_ctx(cfg)
         state["ctx"] = ctx
-        if cfg.public_url:
-            r = await ctx.tg.call("setWebhook", url=cfg.public_url + "/webhook", secret_token=cfg.webhook_secret,
-                                  allowed_updates=ALLOWED_UPDATES, drop_pending_updates=False)
-            log.info("setWebhook → %s", r)
-        else:
-            log.warning("PUBLIC_URL չկա․ webhook-ը չի տեղադրվել")
+        await ensure_webhook(ctx)
         loop = asyncio.create_task(background_loop(ctx))
         try:
             yield
@@ -121,7 +142,7 @@ async def run_polling() -> None:
     cfg = Config.from_env()
     ctx = await build_ctx(cfg)
     await ctx.tg.call("deleteWebhook")
-    asyncio.create_task(background_loop(ctx))
+    asyncio.create_task(background_loop(ctx, webhook=False))
     log.info("Polling started. Ctrl+C to stop.")
     offset = None
     while True:

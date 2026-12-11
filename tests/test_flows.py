@@ -236,3 +236,12 @@ def test_all_text_keys_exist():
     assert not missing, missing
     for k, row in texts._T.items():
         assert len(row) == 3 and all(row), k
+
+
+async def test_ensure_webhook_sets_url(bot):
+    from taximaxi.app import ensure_webhook
+    bot.ctx.cfg.public_url = "https://x.onrender.com"
+    bot.ctx.cfg.webhook_secret = "abc_123"
+    await ensure_webhook(bot.ctx)
+    calls = [p for m, p in bot.tg.calls if m == "setWebhook"]
+    assert calls and calls[0]["url"] == "https://x.onrender.com/webhook" and calls[0]["secret_token"] == "abc_123"

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass, field
 
 
@@ -76,7 +77,11 @@ class Config:
             raise RuntimeError("DATABASE_URL փոփոխականը սահմանված չէ")
         public = (e("PUBLIC_URL") or e("RENDER_EXTERNAL_URL") or
                   (("https://" + e("RAILWAY_PUBLIC_DOMAIN")) if e("RAILWAY_PUBLIC_DOMAIN") else "")).rstrip("/")
-        secret = e("WEBHOOK_SECRET") or hashlib.sha256(token.encode()).hexdigest()[:32]
+        secret = e("WEBHOOK_SECRET") or token
+        # Telegram-ը թույլ է տալիս միայն A-Z a-z 0-9 _ - (մինչև 256 նիշ)։ Render-ի generateValue-ը կարող է
+        # պարունակել «+ / =», ուստի այլ նիշերի դեպքում օգտագործում ենք դրա hash-ը։
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", secret) or secret == token:
+            secret = hashlib.sha256(secret.encode()).hexdigest()[:48]
         return cls(
             bot_token=token,
             database_url=db,
