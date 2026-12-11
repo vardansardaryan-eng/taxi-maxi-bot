@@ -27,6 +27,9 @@ from .tg import TG
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("taximaxi.app")
+# httpx-ը INFO մակարդակում գրում է հարցման ամբողջ URL-ը, որի մեջ Telegram-ի տոկենն է։ Թաքցնում ենք։
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 ALLOWED_UPDATES = ["message", "edited_message", "callback_query"]
 _tasks: set[asyncio.Task] = set()
