@@ -245,3 +245,33 @@ async def test_ensure_webhook_sets_url(bot):
     await ensure_webhook(bot.ctx)
     calls = [p for m, p in bot.tg.calls if m == "setWebhook"]
     assert calls and calls[0]["url"] == "https://x.onrender.com/webhook" and calls[0]["secret_token"] == "abc_123"
+
+
+def test_nearest_city():
+    from taximaxi.geo import nearest_city
+    assert nearest_city(40.81, 44.48) == "Վանաձոր"
+    assert nearest_city(40.18, 44.51) == "Երևան"
+    assert nearest_city(45.0, 30.0) == ""
+
+
+async def test_find_places_stops_after_first_hit():
+    from taximaxi.geo import Maps
+
+    class Resp:
+        def __init__(self, data): self.data = data
+        def json(self): return self.data
+
+    class Http:
+        def __init__(self): self.calls = []
+        async def get(self, url, params=None, **kw):
+            self.calls.append(params["address"])
+            loc = {"lat": 40.81, "lng": 44.49}
+            return Resp({"status": "OK", "results": [{"place_id": "x", "formatted_address": "Աղայան 80, Վանաձոր 2001, Հայաստան",
+                                                       "types": ["street_address"], "geometry": {"location": loc}}]})
+    http = Http()
+    m = Maps("key", http)
+    res = await m.find_places("Աղայան 80", {"city": "Վանաձոր"}, "Երևան")
+    assert res and res[0]["label"] == "Աղայան 80, Վանաձոր"
+    assert http.calls == ["Աղայան 80, Վանաձոր, Հայաստան"]          # միայն 1 հարցում
+    await m.geocode("Աղայան 80, Վանաձոր, Հայաստան")                 # նույն հարցումը՝ քեշից
+    assert len(http.calls) == 1
