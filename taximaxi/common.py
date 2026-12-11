@@ -28,6 +28,7 @@ class Ctx:
     tg: Any
     maps: Any
     langs: dict = field(default_factory=dict)          # chat_id → լեզու (քեշ)
+    db_admins: set = field(default_factory=set)        # բոտից ավելացված (սովորական) ադմիններ
     throttle: dict = field(default_factory=dict)       # chat_id → վերջին տեղադրության ժամանակ
 
     def zone(self) -> ZoneInfo:
@@ -43,8 +44,18 @@ class Ctx:
         """Այսօրվա սկիզբը (տեղական ժամով)՝ UTC-ով, բազայի հետ համեմատելու համար։"""
         return self.local(now()).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
-    def is_admin(self, cid: int) -> bool:
+    def is_super(self, cid: int) -> bool:
+        """Սուպերադմին՝ Render-ի ADMIN_IDS փոփոխականում նշվածները։"""
         return int(cid) in self.cfg.admin_ids
+
+    def is_admin(self, cid: int) -> bool:
+        return self.is_super(cid) or int(cid) in self.db_admins
+
+    def all_admins(self) -> list[int]:
+        return list(dict.fromkeys(list(self.cfg.admin_ids) + sorted(self.db_admins)))
+
+    async def load_admins(self) -> None:
+        self.db_admins = {int(r["chat_id"]) for r in await self.db.fetch("SELECT chat_id FROM admins")}
 
 
 # ---------- Լեզու ----------

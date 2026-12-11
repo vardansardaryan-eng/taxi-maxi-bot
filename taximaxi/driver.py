@@ -94,7 +94,7 @@ async def finish_driver_registration(ctx: Ctx, cid: int, st: dict) -> None:
         await insert_row(ctx, "drivers", dict(data, chat_id=int(cid), rating_sum=0, rating_count=0, created=now()))
     if approved:
         return await driver_menu(ctx, cid, _("reg_done"))
-    if not ctx.cfg.admin_ids:
+    if not ctx.all_admins():
         from .common import log_error
         await log_error(ctx, "Driver application but ADMIN_IDS is empty", cid)
         return await passenger_menu(ctx, cid, _("app_no_admin"))
@@ -127,7 +127,7 @@ async def application_buttons(ctx: Ctx, d: dict, lang: str) -> dict:
 
 
 async def send_application_to_admins(ctx: Ctx, d: dict, only: int | None = None) -> None:
-    for a in ([only] if only else ctx.cfg.admin_ids):
+    for a in ([only] if only else ctx.all_admins()):
         lang = await lang_of(ctx, a)
         media = []
         if d.get("car_photo"):
@@ -157,7 +157,7 @@ async def review_driver(ctx: Ctx, admin_id: int, did: str, approve: bool, chat: 
         return _("already_processed_short")
     await ctx.tg.edit(chat, mid, await application_card(ctx, d, _.lang) + "\n\n" +
                       _("approved_by" if approve else "rejected_by", name=esc(admin.get("name") or "")))
-    for a in ctx.cfg.admin_ids:
+    for a in ctx.all_admins():
         if a != int(admin_id):
             __ = await tr(ctx, a)
             await ctx.tg.send(a, __("admin_reviewed_approve" if approve else "admin_reviewed_reject",

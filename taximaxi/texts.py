@@ -482,6 +482,41 @@ _T: dict[str, tuple[str, str, str]] = {
                        "Code: 2–20 Latin letters, digits or _ (e.g. vip)."),
     "tariff_key_exists": ("Այդ կոդով սակագին արդեն կա։", "Тариф с таким кодом уже есть.", "A fare with that code already exists."),
     "tariff_created": ("✅ Ստեղծված է՝ {name}", "✅ Создан тариф: {name}", "✅ Created: {name}"),
+    "super_only": ("👑 Միայն սուպերադմինի համար", "👑 Только для суперадмина", "👑 Super admin only"),
+    "role_super": ("👑 <b>Սուպերադմին</b>", "👑 <b>Суперадмин</b>", "👑 <b>Super admin</b>"),
+    "role_super_short": ("սուպերադմին", "суперадмин", "super admin"),
+    "role_admin_short": ("ադմին", "админ", "admin"),
+    "a_admins": ("👑 Ադմիններ", "👑 Админы", "👑 Admins"),
+    "admins_title": ("👑 <b>Ադմիններ</b>", "👑 <b>Администраторы</b>", "👑 <b>Admins</b>"),
+    "admins_hint": ("Սովորական ադմինը տեսնում է վերլուծությունը, վարորդներին, հայտերը, ակտիվ պատվերները և վայրերը։ "
+                    "Սակագները, ծանուցումները, ներմուծումը, արգելափակումը և ադմինների կառավարումը միայն սուպերադմինի համար են։\n"
+                    "Սուպերադմիններին փոխում են Render-ի ADMIN_IDS-ում։",
+                    "Обычный админ видит аналитику, водителей, заявки, активные заказы и места. "
+                    "Тарифы, рассылки, импорт, блокировка и управление админами — только для суперадмина.\n"
+                    "Суперадминов задаёт ADMIN_IDS в Render.",
+                    "A regular admin sees analytics, drivers, applications, active orders and places. "
+                    "Fares, broadcasts, import, blocking and admin management are super-admin only.\n"
+                    "Super admins are set in ADMIN_IDS on Render."),
+    "btn_add_admin": ("➕ Ավելացնել ադմին", "➕ Добавить админа", "➕ Add admin"),
+    "btn_pick_user": ("👤 Ընտրել կոնտակտներից", "👤 Выбрать из контактов", "👤 Pick from contacts"),
+    "adm_add_ask": ("👤 Ո՞ւմ դարձնել ադմին։\n\n• սեղմեք «👤 Ընտրել կոնտակտներից», կամ\n• ուղարկեք @username կամ chat_id, կամ\n"
+                    "• վերահասցեավորեք (forward) նրա որևէ հաղորդագրություն։\n\nՆա պետք է նախապես գրած լինի /start այս բոտին։",
+                    "👤 Кого сделать админом?\n\n• нажмите «👤 Выбрать из контактов», или\n• отправьте @username или chat_id, или\n"
+                    "• перешлите любое его сообщение.\n\nЧеловек должен заранее написать боту /start.",
+                    "👤 Who should become an admin?\n\n• tap “👤 Pick from contacts”, or\n• send their @username or chat_id, or\n"
+                    "• forward any message from them.\n\nThey must have sent /start to this bot first."),
+    "adm_add_not_found": ("Չհաջողվեց որոշել օգտատիրոջը։ Ընտրեք կոնտակտներից կամ ուղարկեք @username / chat_id։",
+                          "Не удалось определить пользователя. Выберите из контактов или пришлите @username / chat_id.",
+                          "Couldn't identify the user. Pick from contacts or send @username / chat_id."),
+    "adm_add_no_start": ("⚠️ Այս օգտատերը դեռ չի գրել /start բոտին։ Խնդրեք նրան սկսել բոտը, ապա փորձեք կրկին։",
+                         "⚠️ Этот пользователь ещё не писал боту /start. Попросите его запустить бота и попробуйте снова.",
+                         "⚠️ This user hasn't started the bot yet. Ask them to send /start, then try again."),
+    "adm_add_already": ("ℹ️ {name}-ն արդեն ադմին է։", "ℹ️ {name} уже админ.", "ℹ️ {name} is already an admin."),
+    "adm_added": ("✅ {name}-ն այժմ ադմին է։", "✅ {name} теперь админ.", "✅ {name} is now an admin."),
+    "you_are_admin": ("🛠 Ձեզ նշանակել են ադմին։ Մենյուում հայտնվել է «🛠 Ադմինի վահանակ» կոճակը։",
+                      "🛠 Вас назначили администратором. В меню появилась кнопка «🛠 Панель админа».",
+                      "🛠 You've been made an admin. The “🛠 Admin panel” button is now in your menu."),
+    "you_not_admin": ("ℹ️ Դուք այլևս ադմին չեք։", "ℹ️ Вы больше не администратор.", "ℹ️ You're no longer an admin."),
     "a_import": ("📥 Ներմուծում", "📥 Импорт", "📥 Import"),
     "btn_imp_done": ("✅ Ավարտել", "✅ Готово", "✅ Done"),
     "imp_ask": ("📥 <b>Ներմուծում Google Sheets-ից</b>\n\nՈւղարկեք հին աղյուսակը որպես <b>ֆայլ</b>՝\n"

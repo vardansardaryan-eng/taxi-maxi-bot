@@ -45,6 +45,7 @@ async def build_ctx(cfg: Config) -> Ctx:
     maps = Maps(cfg.google_maps_key, httpx.AsyncClient(timeout=15))
     ctx = Ctx(cfg=cfg, db=db, tg=tg, maps=maps)
     await seed_tariffs(ctx)
+    await ctx.load_admins()
     return ctx
 
 

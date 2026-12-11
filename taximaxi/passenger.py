@@ -202,7 +202,7 @@ async def confirm_order(ctx: Ctx, cid: int, chat: int, mid: int) -> str:
     if not n:
         tmap = await tariffs(ctx)
         await ctx.tg.send(cid, _("no_free_driver", tariff=esc(tname(tmap.get(o["tariff"]), _.lang, o["tariff"]))))
-    for a in ctx.cfg.admin_ids:
+    for a in ctx.all_admins():
         __ = await tr(ctx, a)
         await ctx.tg.send(a, __("admin_new_order", id=o["id"], frm=esc(o["from_text"]), to=esc(o["to_text"])))
     return ""

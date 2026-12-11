@@ -13,7 +13,12 @@ from .texts import T
 from .tg import btn, esc, inline, kb, loc_btn
 
 ADMIN_ACTS = {"adm", "astat", "alist", "adrv", "ablock", "aunblock", "amsg", "abc", "abcsend", "abccancel",
-              "aorders", "apend", "atog", "atar", "atare", "atarf", "atart", "atarnew", "aplc", "aplcadd", "aplcdel", "aimp", "aimpdone"}
+              "aorders", "apend", "atog", "atar", "atare", "atarf", "atart", "atarnew", "aplc", "aplcadd", "aplcdel", "aimp", "aimpdone", "aadm", "aaddadm", "adeladm"}
+# Միայն սուպերադմինի համար (Render-ի ADMIN_IDS)
+SUPER_ACTS = {"ablock", "aunblock", "abc", "abcsend", "abccancel", "atar", "atare", "atarf", "atart", "atarnew",
+              "aimp", "aimpdone", "aadm", "aaddadm", "adeladm"}
+SUPER_STEPS = {"adm_block_reason", "adm_bc", "adm_bc_confirm", "adm_tar_field", "adm_tar_new", "adm_import",
+               "adm_add_admin"}
 BC_TARGETS = ("drivers", "online", "passengers")
 DSTATUS_ICON = {"online": "🟢", "offline": "⚪", "pending": "⏳", "blocked": "⛔", "rejected": "❌"}
 PAGE = 8
@@ -30,15 +35,20 @@ async def panel_content(ctx: Ctx, cid: int) -> tuple[str, dict]:
     pending = await ctx.db.fetchval("SELECT COUNT(*) FROM drivers WHERE status='pending'")
     text = _("panel", n=len(today), rev=revenue, cur=ctx.cfg.cur, active=active, online=online, pending=pending,
              time=ctx.fmt(now(), "%d.%m %H:%M"))
-    return text, inline([
+    rows = [
         [btn(_("a_today"), "astat:1"), btn(_("a_7d"), "astat:7"), btn(_("a_30d"), "astat:30")],
         [btn(_("a_drivers"), "alist:0"), btn(_("a_active"), "aorders")],
-        [btn(_("a_apps", n=pending), "apend"), btn(_("a_tariffs"), "atar")],
-        [btn(_("a_places"), "aplc"), btn(_("a_import"), "aimp")],
-        [btn(_("a_bc_drivers"), "abc:drivers"), btn(_("a_bc_online"), "abc:online")],
-        [btn(_("a_bc_pax"), "abc:passengers")],
-        [btn(_("a_refresh"), "adm")],
-    ])
+        [btn(_("a_apps", n=pending), "apend"), btn(_("a_places"), "aplc")],
+    ]
+    if ctx.is_super(cid):
+        text = _("role_super") + "\n" + text
+        rows += [
+            [btn(_("a_tariffs"), "atar"), btn(_("a_admins"), "aadm")],
+            [btn(_("a_bc_drivers"), "abc:drivers"), btn(_("a_bc_online"), "abc:online")],
+            [btn(_("a_bc_pax"), "abc:passengers"), btn(_("a_import"), "aimp")],
+        ]
+    rows.append([btn(_("a_refresh"), "adm")])
+    return text, inline(rows)
 
 
 async def admin_panel(ctx: Ctx, cid: int) -> None:
@@ -136,12 +146,11 @@ async def driver_card(ctx: Ctx, cid: int, d: dict) -> tuple[str, dict]:
         text += "\n\n" + _("dcard_blocked", at=ctx.fmt(d.get("blocked_at"), "%d.%m %H:%M"),
                            by=esc(d.get("blocked_by") or ""), reason=esc(d.get("block_reason") or ""))
     rows = []
-    if d["status"] == "blocked":
-        rows.append([btn(_("btn_unblock"), f"aunblock:{did}")])
-    elif d["status"] == "pending":
+    if d["status"] == "pending":
         rows.append([btn(_("btn_approve"), f"dapprove:{did}"), btn(_("btn_reject"), f"dreject:{did}")])
-    else:
-        rows.append([btn(_("btn_block"), f"ablock:{did}")])
+    elif ctx.is_super(cid):
+        rows.append([btn(_("btn_unblock"), f"aunblock:{did}")] if d["status"] == "blocked"
+                    else [btn(_("btn_block"), f"ablock:{did}")])
     rows += await tariff_toggle_rows(ctx, d, "c", _.lang)
     rows.append([btn(_("btn_msg_driver"), f"amsg:{did}")])
     rows.append([btn(_("a_back_drivers"), "alist:0"), btn(_("a_home"), "adm")])
@@ -192,7 +201,7 @@ async def block_driver(ctx: Ctx, admin_id: int, did: int, reason: str) -> None:
         note = "\n" + _("block_can_finish", id=o["id"])
     __ = await tr(ctx, did)
     await passenger_menu(ctx, int(did), __("you_are_blocked", reason=esc(reason)))
-    for a in ctx.cfg.admin_ids:
+    for a in ctx.all_admins():
         if a != int(admin_id):
             ___ = await tr(ctx, a)
             await ctx.tg.send(a, ___("admin_blocked_info", admin=esc(aname), name=esc(d["name"]),
@@ -210,7 +219,7 @@ async def unblock_driver(ctx: Ctx, admin_id: int, did: str, chat: int, mid: int)
     await update_row(ctx, "drivers", "chat_id", int(did), {"status": "offline"})
     __ = await tr(ctx, did)
     await driver_menu(ctx, int(did), __("you_are_unblocked"))
-    for a in ctx.cfg.admin_ids:
+    for a in ctx.all_admins():
         if a != int(admin_id):
             ___ = await tr(ctx, a)
             await ctx.tg.send(a, ___("admin_unblocked_info", admin=esc(admin.get("name") or admin_id), name=esc(d["name"])))
@@ -422,6 +431,66 @@ async def place_step(ctx: Ctx, m: dict, st: dict) -> None:
     await ctx.tg.call("sendLocation", chat_id=cid, latitude=c[0], longitude=c[1])
 
 
+# ---------- Ադմինների կառավարում (սուպերադմին) ----------
+def contact_btn_user(text: str) -> dict:
+    """Կոճակ՝ Telegram-ի կոնտակտներից օգտատեր ընտրելու համար (request_users)։"""
+    return {"text": text, "request_users": {"request_id": 1, "user_is_bot": False, "max_quantity": 1}}
+
+
+async def admins_view(ctx: Ctx, cid: int) -> tuple[str, dict]:
+    _ = await tr(ctx, cid)
+    names = {int(u["chat_id"]): (u["name"] or "") + (f" ({u['username']})" if u.get("username") else "")
+             for u in await ctx.db.fetch("SELECT chat_id, name, username FROM users")}
+    lines = [f"👑 {esc(names.get(a, a))} — {_('role_super_short')}" for a in ctx.cfg.admin_ids]
+    rows = []
+    for r in await ctx.db.fetch("SELECT * FROM admins ORDER BY created"):
+        a = int(r["chat_id"])
+        if a in ctx.cfg.admin_ids:
+            continue
+        lines.append(f"🛠 {esc(names.get(a, a))} — {_('role_admin_short')}"
+                     + (f" <i>({esc(r['added_by'])})</i>" if r.get("added_by") else ""))
+        rows.append([btn("🗑 " + (names.get(a) or str(a)), f"adeladm:{a}")])
+    rows.append([btn(_("btn_add_admin"), "aaddadm")])
+    rows.append([btn(_("a_home"), "adm")])
+    return _("admins_title") + "\n\n" + "\n".join(lines) + "\n\n" + _("admins_hint"), inline(rows)
+
+
+async def add_admin_step(ctx: Ctx, m: dict, st: dict) -> None:
+    cid = m["chat"]["id"]
+    _ = await tr(ctx, cid)
+    text = (m.get("text") or "").strip()
+    target = None
+    shared = (m.get("users_shared") or {}).get("users") or []
+    if shared:
+        target = int(shared[0]["user_id"])
+    elif (m.get("contact") or {}).get("user_id"):
+        target = int(m["contact"]["user_id"])
+    elif (m.get("forward_origin") or {}).get("sender_user"):
+        target = int(m["forward_origin"]["sender_user"]["id"])
+    elif m.get("forward_from"):
+        target = int(m["forward_from"]["id"])
+    elif text.lstrip("-").isdigit():
+        target = int(text)
+    elif text.startswith("@"):
+        target = await ctx.db.fetchval("SELECT chat_id FROM users WHERE LOWER(username)=$1", text.lower())
+    if not target:
+        return await ctx.tg.send(cid, _("adm_add_not_found"))
+    u = await get_user(ctx, target)
+    if not u:
+        return await ctx.tg.send(cid, _("adm_add_no_start"))
+    if ctx.is_admin(target):
+        await clear_state(ctx, cid)
+        return await home_menu(ctx, cid, _("adm_add_already", name=esc(u["name"] or target)))
+    me = await get_user(ctx, cid) or {}
+    await insert_row(ctx, "admins", {"chat_id": int(target), "added_by": me.get("name") or str(cid), "created": now()})
+    await ctx.load_admins()
+    await clear_state(ctx, cid)
+    __ = await tr(ctx, target)
+    await home_menu(ctx, int(target), __("you_are_admin"))
+    await home_menu(ctx, cid, _("adm_added", name=esc(u["name"] or target)))
+    await ctx.tg.send(cid, *(await admins_view(ctx, cid)))
+
+
 # ---------- Ներմուծում Google Sheets-ից ----------
 async def import_step(ctx: Ctx, m: dict, st: dict) -> None:
     from .importer import SHEETS, import_tables, parse_upload
@@ -466,6 +535,11 @@ async def admin_step(ctx: Ctx, m: dict, st: dict) -> None:
         await clear_state(ctx, cid)
         return await home_menu(ctx, cid)
     step = st["step"]
+    if step in SUPER_STEPS and not ctx.is_super(cid):
+        await clear_state(ctx, cid)
+        return await home_menu(ctx, cid, _("super_only"))
+    if step == "adm_add_admin":
+        return await add_admin_step(ctx, m, st)
     if step == "adm_block_reason":
         if not text:
             return await ctx.tg.send(cid, _("need_text"))
@@ -508,6 +582,8 @@ async def admin_callback(ctx: Ctx, cid: int, parts: list[str], chat: int, mid: i
     extra = parts[2] if len(parts) > 2 else ""
     mode = parts[3] if len(parts) > 3 else ""
     edit = ctx.tg.edit
+    if act in SUPER_ACTS and not ctx.is_super(cid):
+        return _("super_only")
 
     if act == "adm":
         await edit(chat, mid, *(await panel_content(ctx, cid)))
@@ -592,6 +668,21 @@ async def admin_callback(ctx: Ctx, cid: int, parts: list[str], chat: int, mid: i
     elif act == "atarnew":
         await set_state(ctx, cid, {"step": "adm_tar_new", "field": "key"})
         await ctx.tg.send(cid, _("tariff_ask_key"), kb([[_("btn_cancel")]]))
+    elif act == "aadm":
+        await edit(chat, mid, *(await admins_view(ctx, cid)))
+    elif act == "aaddadm":
+        await set_state(ctx, cid, {"step": "adm_add_admin"})
+        await ctx.tg.send(cid, _("adm_add_ask"), kb([[contact_btn_user(_("btn_pick_user"))], [_("btn_cancel")]]))
+    elif act == "adeladm":
+        if not arg.lstrip("-").isdigit():
+            return ""
+        n = await ctx.db.execute("DELETE FROM admins WHERE chat_id=$1", int(arg))
+        await ctx.load_admins()
+        if n:
+            __ = await tr(ctx, int(arg))
+            await home_menu(ctx, int(arg), __("you_not_admin"))
+        await edit(chat, mid, *(await admins_view(ctx, cid)))
+        return _("deleted") if n else ""
     elif act == "aimp":
         await set_state(ctx, cid, {"step": "adm_import", "done": {}})
         await ctx.tg.send(cid, _("imp_ask"), kb([[_("btn_cancel")]]))

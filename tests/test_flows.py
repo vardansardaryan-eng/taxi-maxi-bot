@@ -350,3 +350,43 @@ async def test_import_csv_via_bot(bot):
     assert "Users" in bot.tg.last_text(ADMIN)          # հուշում՝ մնացած թերթերի մասին
     await bot.msg(ADMIN, document={"file_id": "C1", "file_name": "photo.png"})
     assert T("hy", "imp_bad_type") in bot.tg.last_text(ADMIN)
+
+
+async def test_superadmin_and_regular_admin(bot):
+    ADM2 = 600
+    await bot.msg(ADM2, "/start")
+    # սուպերադմինը ավելացնում է ադմին՝ կոնտակտներից ընտրելով
+    await bot.cb(ADMIN, "aadm")
+    await bot.cb(ADMIN, "aaddadm")
+    await bot.msg(ADMIN, users_shared={"request_id": 1, "users": [{"user_id": ADM2}]})
+    assert bot.ctx.is_admin(ADM2) and not bot.ctx.is_super(ADM2)
+    assert any(T("hy", "you_are_admin") in t for t in bot.tg.texts(ADM2))
+
+    # սովորական ադմինը՝ վահանակ, բայց առանց սակագների/ծանուցումների/արգելափակման
+    bot.tg.reset()
+    await bot.msg(ADM2, T("hy", "btn_admin"))
+    datas = [d for _, d in bot.tg.buttons(ADM2)]
+    assert "astat:1" in datas and "atar" not in datas and "abc:passengers" not in datas and "aadm" not in datas
+    for act in ("atar", "abc:drivers", "aimp", "aadm", f"ablock:{ADM2}", "atarf:econom:base"):
+        assert await bot.cb(ADM2, act) == T("hy", "super_only"), act
+    assert await bot.cb(ADM2, "astat:7") == ""
+
+    # @username-ով ավելացում և հեռացում
+    await bot.msg(700, "/start")
+    await bot.ctx.db.execute("UPDATE users SET username='@gor' WHERE chat_id=700")
+    await bot.cb(ADMIN, "aaddadm")
+    await bot.msg(ADMIN, "@Gor")
+    assert bot.ctx.is_admin(700)
+    await bot.cb(ADMIN, f"adeladm:{ADM2}")
+    assert not bot.ctx.is_admin(ADM2)
+    assert any(T("hy", "you_not_admin") in t for t in bot.tg.texts(ADM2))
+    # սուպերադմինին հեռացնել հնարավոր չէ բոտից
+    await bot.cb(ADMIN, f"adeladm:{ADMIN}")
+    assert bot.ctx.is_super(ADMIN)
+
+
+async def test_new_order_notifies_regular_admins(bot):
+    await insert_row(bot.ctx, "admins", {"chat_id": 650, "added_by": "x", "created": now()})
+    await bot.ctx.load_admins()
+    await make_order(bot)
+    assert any("Նոր պատվեր" in t for t in bot.tg.texts(650))

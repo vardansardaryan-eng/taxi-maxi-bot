@@ -160,4 +160,5 @@ def schema(dialect: str) -> list[str]:
         """CREATE TABLE IF NOT EXISTS states (chat_id BIGINT PRIMARY KEY, data TEXT, updated TIMESTAMPTZ)""",
         f"""CREATE TABLE IF NOT EXISTS logs (id {ident1}, time TIMESTAMPTZ, error TEXT, context TEXT)""",
         """CREATE TABLE IF NOT EXISTS updates (update_id BIGINT PRIMARY KEY, time TIMESTAMPTZ)""",
+        """CREATE TABLE IF NOT EXISTS admins (chat_id BIGINT PRIMARY KEY, added_by TEXT, created TIMESTAMPTZ)""",
     ]

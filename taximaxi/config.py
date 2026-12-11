@@ -40,7 +40,7 @@ class Config:
     database_url: str
     public_url: str = ""                 # https://taxi-maxi.onrender.com
     webhook_secret: str = ""
-    admin_ids: list[int] = field(default_factory=list)
+    admin_ids: list[int] = field(default_factory=list)      # սուպերադմիններ (Render-ի ADMIN_IDS)
     driver_code: str = "2468"
     google_maps_key: str = ""
     bot_name: str = "TaxiMaxi"
