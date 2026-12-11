@@ -1,0 +1,141 @@
+"""Վեբ սերվեր (Telegram webhook) և ֆոնային ցիկլ։
+
+Գործարկում՝  uvicorn taximaxi.app:app --host 0.0.0.0 --port $PORT
+Տեղական փորձարկում առանց հանրային URL-ի՝  python -m taximaxi polling
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hmac
+import logging
+from datetime import timedelta
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.routing import Route
+
+from .admin import process_broadcasts
+from .common import Ctx, log_error, now
+from .config import Config
+from .db import make_database
+from .dispatch import escalate_orders, seed_tariffs
+from .geo import Maps
+from .router import handle_update
+from .tg import TG
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("taximaxi.app")
+
+ALLOWED_UPDATES = ["message", "edited_message", "callback_query"]
+_tasks: set[asyncio.Task] = set()
+
+
+async def build_ctx(cfg: Config) -> Ctx:
+    import httpx
+
+    db = make_database(cfg.database_url)
+    await db.connect()
+    await db.migrate()
+    tg = TG(cfg.bot_token)
+    maps = Maps(cfg.google_maps_key, httpx.AsyncClient(timeout=15))
+    ctx = Ctx(cfg=cfg, db=db, tg=tg, maps=maps)
+    await seed_tariffs(ctx)
+    return ctx
+
+
+async def background_loop(ctx: Ctx) -> None:
+    """Ամեն 15 վրկ՝ որոնման ալիքներ, ժամկետանց պատվերներ, ծանուցումներ, մաքրում։"""
+    last_cleanup = now()
+    while True:
+        try:
+            await escalate_orders(ctx)
+            await process_broadcasts(ctx, budget_sec=10)
+            if now() - last_cleanup > timedelta(hours=6):
+                await ctx.db.execute("DELETE FROM updates WHERE time < $1", now() - timedelta(days=2))
+                await ctx.db.execute("DELETE FROM states WHERE updated < $1", now() - timedelta(days=7))
+                last_cleanup = now()
+        except Exception as e:
+            await log_error(ctx, e, "background_loop")
+        await asyncio.sleep(15)
+
+
+def _spawn(coro) -> None:
+    t = asyncio.create_task(coro)
+    _tasks.add(t)
+    t.add_done_callback(_tasks.discard)
+
+
+def create_app() -> Starlette:
+    cfg = Config.from_env()
+    state: dict = {}
+
+    async def webhook(request: Request) -> Response:
+        secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not hmac.compare_digest(secret, cfg.webhook_secret):
+            return Response(status_code=403)
+        try:
+            update = await request.json()
+        except Exception:
+            return Response(status_code=400)
+        _spawn(handle_update(state["ctx"], update))       # պատասխանում ենք անմիջապես, մշակում՝ ֆոնում
+        return Response(status_code=200)
+
+    async def health(_: Request) -> Response:
+        return PlainTextResponse(f"🚕 {cfg.bot_name} bot is running")
+
+    async def info(_: Request) -> Response:
+        r = await state["ctx"].tg.call("getWebhookInfo")
+        res = r.get("result") or {}
+        return JSONResponse({k: res.get(k) for k in ("url", "pending_update_count", "last_error_date", "last_error_message")})
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: Starlette):
+        ctx = await build_ctx(cfg)
+        state["ctx"] = ctx
+        if cfg.public_url:
+            r = await ctx.tg.call("setWebhook", url=cfg.public_url + "/webhook", secret_token=cfg.webhook_secret,
+                                  allowed_updates=ALLOWED_UPDATES, drop_pending_updates=False)
+            log.info("setWebhook → %s", r)
+        else:
+            log.warning("PUBLIC_URL չկա․ webhook-ը չի տեղադրվել")
+        loop = asyncio.create_task(background_loop(ctx))
+        try:
+            yield
+        finally:
+            loop.cancel()
+            await ctx.tg.close()
+            await ctx.db.close()
+
+    return Starlette(routes=[
+        Route("/", health),
+        Route("/health", health),
+        Route("/webhook-info", info),
+        Route("/webhook", webhook, methods=["POST"]),
+    ], lifespan=lifespan)
+
+
+async def run_polling() -> None:
+    """Տեղական ռեժիմ՝ առանց հանրային URL-ի (getUpdates)։"""
+    cfg = Config.from_env()
+    ctx = await build_ctx(cfg)
+    await ctx.tg.call("deleteWebhook")
+    asyncio.create_task(background_loop(ctx))
+    log.info("Polling started. Ctrl+C to stop.")
+    offset = None
+    while True:
+        r = await ctx.tg.call("getUpdates", offset=offset, timeout=25, allowed_updates=ALLOWED_UPDATES)
+        for upd in r.get("result") or []:
+            offset = upd["update_id"] + 1
+            _spawn(handle_update(ctx, upd))
+        if not r.get("ok"):
+            await asyncio.sleep(3)
+
+
+def __getattr__(name: str):
+    # «uvicorn taximaxi.app:app»՝ app-ը ստեղծվում է միայն պահանջելիս (թեստերում Config պետք չէ)
+    if name == "app":
+        globals()["app"] = create_app()
+        return globals()["app"]
+    raise AttributeError(name)
