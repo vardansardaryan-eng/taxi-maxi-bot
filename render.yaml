@@ -4,6 +4,7 @@ services:
   - type: web
     name: taxi-maxi-bot
     runtime: python
+    plan: free            # փորձարկման համար. իրական աշխատանքի համար փոխեք վճարովի պլանի
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn taximaxi.app:app --host 0.0.0.0 --port $PORT --proxy-headers
     healthCheckPath: /health
@@ -29,3 +30,4 @@ services:
 databases:
   - name: taxi-maxi-db
     databaseName: taximaxi
+    plan: free            # անվճար բազան ժամկետ ունի. իրական աշխատանքի համար փոխեք վճարովի պլանի
