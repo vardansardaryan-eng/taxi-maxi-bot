@@ -13,7 +13,7 @@ from .texts import T
 from .tg import btn, esc, inline, kb, loc_btn
 
 ADMIN_ACTS = {"adm", "astat", "alist", "adrv", "ablock", "aunblock", "amsg", "abc", "abcsend", "abccancel",
-              "aorders", "apend", "atog", "atar", "atare", "atarf", "atart", "atarnew", "aplc", "aplcadd", "aplcdel"}
+              "aorders", "apend", "atog", "atar", "atare", "atarf", "atart", "atarnew", "aplc", "aplcadd", "aplcdel", "aimp", "aimpdone"}
 BC_TARGETS = ("drivers", "online", "passengers")
 DSTATUS_ICON = {"online": "🟢", "offline": "⚪", "pending": "⏳", "blocked": "⛔", "rejected": "❌"}
 PAGE = 8
@@ -34,7 +34,7 @@ async def panel_content(ctx: Ctx, cid: int) -> tuple[str, dict]:
         [btn(_("a_today"), "astat:1"), btn(_("a_7d"), "astat:7"), btn(_("a_30d"), "astat:30")],
         [btn(_("a_drivers"), "alist:0"), btn(_("a_active"), "aorders")],
         [btn(_("a_apps", n=pending), "apend"), btn(_("a_tariffs"), "atar")],
-        [btn(_("a_places"), "aplc")],
+        [btn(_("a_places"), "aplc"), btn(_("a_import"), "aimp")],
         [btn(_("a_bc_drivers"), "abc:drivers"), btn(_("a_bc_online"), "abc:online")],
         [btn(_("a_bc_pax"), "abc:passengers")],
         [btn(_("a_refresh"), "adm")],
@@ -422,6 +422,41 @@ async def place_step(ctx: Ctx, m: dict, st: dict) -> None:
     await ctx.tg.call("sendLocation", chat_id=cid, latitude=c[0], longitude=c[1])
 
 
+# ---------- Ներմուծում Google Sheets-ից ----------
+async def import_step(ctx: Ctx, m: dict, st: dict) -> None:
+    from .importer import SHEETS, import_tables, parse_upload
+    cid = m["chat"]["id"]
+    _ = await tr(ctx, cid)
+    doc = m.get("document")
+    if not doc:
+        return await ctx.tg.send(cid, _("imp_need_file"))
+    name = doc.get("file_name") or ""
+    if not name.lower().endswith((".xlsx", ".csv")):
+        return await ctx.tg.send(cid, _("imp_bad_type"))
+    data = await ctx.tg.download(doc["file_id"])
+    if not data:
+        return await ctx.tg.send(cid, _("imp_download_failed"))
+    try:
+        tables = parse_upload(name, data)
+    except Exception as e:
+        from .common import log_error
+        await log_error(ctx, e, f"import parse {name}")
+        return await ctx.tg.send(cid, _("imp_parse_failed"))
+    if not tables:
+        return await ctx.tg.send(cid, _("imp_no_sheets", sheets=", ".join(SHEETS)))
+    res = await import_tables(ctx.db, tables)
+    ctx.langs.clear()
+    lines = "\n".join(_("imp_line", sheet=k, rows=len(tables[k]), added=v) for k, v in res.items())
+    done = dict(st.get("done") or {}, **{k: True for k in res})
+    st["done"] = done
+    await set_state(ctx, cid, st)
+    missing = [x for x in SHEETS if x not in done]
+    text = _("imp_result", file=esc(name)) + "\n\n" + lines
+    if missing and name.lower().endswith(".csv"):
+        text += "\n\n" + _("imp_more_csv", sheets=", ".join(missing))
+    await ctx.tg.send(cid, text, inline([[btn(_("btn_imp_done"), "aimpdone")]]))
+
+
 # ---------- Ադմինի քայլեր (տեքստային մուտք) ----------
 async def admin_step(ctx: Ctx, m: dict, st: dict) -> None:
     cid = m["chat"]["id"]
@@ -457,6 +492,8 @@ async def admin_step(ctx: Ctx, m: dict, st: dict) -> None:
                                  inline([[btn(_("btn_send_n", n=n), "abcsend"), btn(_("btn_cancel"), "abccancel")]]))
     if step == "adm_bc_confirm":
         return await ctx.tg.send(cid, _("bc_press_button"))
+    if step == "adm_import":
+        return await import_step(ctx, m, st)
     if step in ("adm_tar_field", "adm_tar_new"):
         return await tariff_step(ctx, cid, st, text)
     if step.startswith("adm_plc_"):
@@ -555,6 +592,12 @@ async def admin_callback(ctx: Ctx, cid: int, parts: list[str], chat: int, mid: i
     elif act == "atarnew":
         await set_state(ctx, cid, {"step": "adm_tar_new", "field": "key"})
         await ctx.tg.send(cid, _("tariff_ask_key"), kb([[_("btn_cancel")]]))
+    elif act == "aimp":
+        await set_state(ctx, cid, {"step": "adm_import", "done": {}})
+        await ctx.tg.send(cid, _("imp_ask"), kb([[_("btn_cancel")]]))
+    elif act == "aimpdone":
+        await clear_state(ctx, cid)
+        await home_menu(ctx, cid, _("imp_finished"))
     elif act == "aplc":
         await edit(chat, mid, *(await places_view(ctx, cid)))
     elif act == "aplcadd":

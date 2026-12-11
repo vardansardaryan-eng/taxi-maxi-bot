@@ -39,6 +39,17 @@ class TG:
             return data
         return data
 
+    async def download(self, file_id: str, max_bytes: int = 20 * 1024 * 1024) -> bytes | None:
+        """Telegram-ից ֆայլի ներբեռնում (բոտերի համար՝ մինչև 20 ՄԲ)։"""
+        r = await self.call("getFile", file_id=file_id)
+        path = (r.get("result") or {}).get("file_path")
+        if not path:
+            return None
+        resp = await self.client.get(self.base.replace("/bot", "/file/bot") + path)
+        if resp.status_code != 200 or len(resp.content) > max_bytes:
+            return None
+        return resp.content
+
     # --- հաճախ օգտագործվող կանչեր ---
     async def send(self, chat_id: int, text: str, markup: dict | None = None, html_mode: bool = True) -> dict:
         return await self.call("sendMessage", chat_id=chat_id, text=text, reply_markup=markup,

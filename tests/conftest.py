@@ -22,6 +22,10 @@ class FakeTG:
     def __init__(self):
         self.calls = []
         self._mid = itertools.count(100)
+        self.files = {}      # file_id → bytes
+
+    async def download(self, file_id, max_bytes=20 * 1024 * 1024):
+        return self.files.get(file_id)
 
     async def call(self, method, **p):
         p = {k: v for k, v in p.items() if v is not None}

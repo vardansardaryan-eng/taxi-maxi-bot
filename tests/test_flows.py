@@ -275,3 +275,78 @@ async def test_find_places_stops_after_first_hit():
     assert http.calls == ["Աղայան 80, Վանաձոր, Հայաստան"]          # միայն 1 հարցում
     await m.geocode("Աղայան 80, Վանաձոր, Հայաստան")                 # նույն հարցումը՝ քեշից
     assert len(http.calls) == 1
+
+
+def _sample_xlsx() -> bytes:
+    import io
+    from datetime import datetime as D
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.remove(wb.active)
+    def sheet(name, header, *rows):
+        ws = wb.create_sheet(name)
+        ws.append(header)
+        for r in rows:
+            ws.append(list(r))
+    sheet("Users", ["chat_id", "name", "username", "phone", "created"],
+          (297089284, "Vardan", "@vardan", "+37499111222", D(2026, 12, 7, 21, 28)),
+          (777, "Old pax", "", 37491000000, D(2026, 12, 8, 10, 0)))
+    sheet("Drivers", ["chat_id", "name", "phone", "car", "plate", "status", "rating_sum", "rating_count", "created",
+                      "lat", "lng", "loc_at", "car_photo", "license_photo", "applied_at", "reviewed_by",
+                      "block_reason", "blocked_at", "blocked_by", "tariffs"],
+          (888, "Aram", "+37455", "Prius", "35OO123", "online", 9, 2, D(2026, 12, 7), 40.18, 44.51, None,
+           "", "", None, "code", "", None, "", "econom,comfort"))
+    sheet("Orders", ["id", "created", "passenger_id", "passenger_name", "passenger_phone", "from_text", "from_lat",
+                     "from_lng", "to_text", "tariff", "km", "price", "status", "driver_id", "accepted_at",
+                     "finished_at", "rating", "wave", "notified", "last_dispatch", "to_lat", "to_lng", "arrived_at",
+                     "track_msg_id"],
+          (1001, D(2026, 12, 8, 15, 52), 777, "Old pax", "+374", "A", 40.81, 44.48, "B", "econom", 3.2, 1100, "done",
+           888, D(2026, 12, 8, 15, 53), D(2026, 12, 8, 16, 5), 5, 1, "888", None, 40.8, 44.49, None, None),
+          (1050, D(2026, 12, 9, 10, 0), 777, "Old pax", "+374", "A", None, None, "B", "comfort", None, None, "new",
+           None, None, None, None, 0, "", None, None, None, None, None))
+    sheet("Tariffs", ["key", "name", "base", "per_km", "min", "active"],
+          ("econom", "🚗 Էկոնոմ", 600, 120, 700, True), ("vip", "💎 VIP", 2000, 300, 3000, False))
+    sheet("Places", ["id", "name", "aliases", "address", "lat", "lng", "active", "created_by", "created"],
+          ("abc", "Դաչա Թեժ լեռ", "Dacha Tezh Ler", "", 40.5, 44.6, True, "Vardan", D(2026, 12, 9)))
+    sheet("Favorites", ["id", "chat_id", "name", "address", "lat", "lng", "created"],
+          ("x1", 777, "Տուն", "Աբովյան 10", 40.18, 44.51, D(2026, 12, 9)))
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+async def test_import_xlsx_via_bot(bot):
+    bot.tg.files["F1"] = _sample_xlsx()
+    await bot.cb(ADMIN, "aimp")
+    await bot.msg(ADMIN, document={"file_id": "F1", "file_name": "taxi v27.12.2026.xlsx"})
+    db = bot.ctx.db
+    assert await db.fetchval("SELECT COUNT(*) FROM users WHERE chat_id IN (297089284, 777)") == 2
+    assert await db.fetchval("SELECT phone FROM users WHERE chat_id=777") == "37491000000"
+    d = await db.fetchrow("SELECT * FROM drivers WHERE chat_id=888")
+    assert d["tariffs"] == "econom,comfort" and d["rating_sum"] == 9
+    o = await get_order(bot.ctx, 1001)
+    assert o["price"] == 1100 and o["status"] == "done" and o["finished_at"].hour == 12   # 16:05 Երևան = 12:05 UTC
+    assert (await get_order(bot.ctx, 1050))["status"] == "cancelled"
+    assert await db.fetchval("SELECT base FROM tariffs WHERE key='econom'") == 600
+    assert await db.fetchval("SELECT active FROM tariffs WHERE key='vip'") is False
+    assert await db.fetchval("SELECT COUNT(*) FROM places") == 1
+    assert await db.fetchval("SELECT COUNT(*) FROM favorites WHERE chat_id=777") == 1
+    assert "Orders" in bot.tg.last_text(ADMIN) and "+2" in bot.tg.last_text(ADMIN)
+
+    # կրկնակի ներմուծում՝ առանց կրկնօրինակների, նոր պատվերը՝ 1051-ից
+    await bot.msg(ADMIN, document={"file_id": "F1", "file_name": "taxi.xlsx"})
+    assert await db.fetchval("SELECT COUNT(*) FROM orders") == 2
+    assert await db.fetchval("SELECT COUNT(*) FROM favorites") == 1
+    await bot.cb(ADMIN, "aimpdone")
+    o = await make_order(bot, pid=PAX)
+    assert o["id"] == 1051
+
+
+async def test_import_csv_via_bot(bot):
+    bot.tg.files["C1"] = "chat_id,name,phone,car,plate,status,rating_sum,rating_count,tariffs\n901,Gor,'+374,Kia,01AA01,offline,0,0,econom\n".encode()
+    await bot.cb(ADMIN, "aimp")
+    await bot.msg(ADMIN, document={"file_id": "C1", "file_name": "taxi v27 - Drivers.csv"})
+    assert await bot.ctx.db.fetchval("SELECT phone FROM drivers WHERE chat_id=901") == "+374"
+    assert "Users" in bot.tg.last_text(ADMIN)          # հուշում՝ մնացած թերթերի մասին
+    await bot.msg(ADMIN, document={"file_id": "C1", "file_name": "photo.png"})
+    assert T("hy", "imp_bad_type") in bot.tg.last_text(ADMIN)

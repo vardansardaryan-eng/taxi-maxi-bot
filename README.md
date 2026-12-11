@@ -27,6 +27,7 @@
 - 💳 Սակագների խմբագրում (երեք լեզվով անուններ), նոր սակագին, թաքցնել / ցուցադրել
 - 📌 Անվանված վայրեր (օր.՝ «Դաչա Թեժ լեռ»)
 - 📝 Վարորդների հայտեր, 🚕 ակտիվ պատվերներ
+- 📥 Ներմուծում Google Sheets-ից (.xlsx / .csv ֆայլ ուղարկելով)
 
 ## Կառուցվածք
 
@@ -101,13 +102,12 @@ Google-ը ամեն ամիս տալիս է անվճար սահմանաչափ, ը�
    - ⏰ **Triggers** → ջնջեք `escalateOrders` և `continueBroadcast` տրիգերները.
    - **Deploy → Manage deployments** → **Archive**։
    (Նոր բոտը գործարկվելիս ինքն է փոխում webhook-ը, հին Apps Script-ի `setWebhook`-ը այլևս մի գործարկեք։)
-2. Google Sheets-ում ամեն թերթի համար՝ **File → Download → CSV** (Users, Drivers, Orders, Favorites, Places, Tariffs)։
-3. Բոլոր CSV-ները դրեք մեկ թղթապանակում և գործարկեք՝
-   ```bash
-   pip install -r requirements.txt
-   DATABASE_URL="postgres://…" python scripts/import_sheets.py export/
-   ```
-   Render-ում բազայի «External Database URL»-ը գտնեք բազայի էջում։ Կրկնակի գործարկումն անվտանգ է։
+2. Google Sheets-ում՝ **⋮ → Share & export → Save as → Microsoft Excel (.xlsx)** (կամ համակարգչից՝ File → Download → .xlsx)։
+3. Բոտում՝ **🛠 Ադմինի վահանակ → 📥 Ներմուծում** և ուղարկեք .xlsx ֆայլը։ Բոտը կներմուծի Users, Drivers, Orders,
+   Favorites, Places, Tariffs թերթերը և կցույց տա արդյունքը։ Կարելի է ուղարկել նաև առանձին .csv ֆայլեր։
+   Կրկնակի ներմուծումն անվտանգ է, իսկ հին «ակտիվ» պատվերները փակվում են որպես չեղարկված։
+
+Համակարգչից նույնը՝ `DATABASE_URL="postgres://…" python scripts/import_sheets.py taxi.xlsx`
 
 ## Տեղական գործարկում
 

@@ -482,6 +482,39 @@ _T: dict[str, tuple[str, str, str]] = {
                        "Code: 2–20 Latin letters, digits or _ (e.g. vip)."),
     "tariff_key_exists": ("Այդ կոդով սակագին արդեն կա։", "Тариф с таким кодом уже есть.", "A fare with that code already exists."),
     "tariff_created": ("✅ Ստեղծված է՝ {name}", "✅ Создан тариф: {name}", "✅ Created: {name}"),
+    "a_import": ("📥 Ներմուծում", "📥 Импорт", "📥 Import"),
+    "btn_imp_done": ("✅ Ավարտել", "✅ Готово", "✅ Done"),
+    "imp_ask": ("📥 <b>Ներմուծում Google Sheets-ից</b>\n\nՈւղարկեք հին աղյուսակը որպես <b>ֆայլ</b>՝\n"
+                "• ամբողջը միանգամից՝ <b>.xlsx</b> (Sheets → ⋮ → Share & export → Save as → Excel), կամ\n"
+                "• թերթերը առանձին՝ <b>.csv</b> (Users, Drivers, Orders, Favorites, Places, Tariffs)։\n\n"
+                "Կրկնակի ներմուծումն անվտանգ է։",
+                "📥 <b>Импорт из Google Sheets</b>\n\nОтправьте старую таблицу <b>файлом</b>:\n"
+                "• целиком — <b>.xlsx</b> (Sheets → ⋮ → Поделиться и экспортировать → Сохранить как → Excel), или\n"
+                "• по листам — <b>.csv</b> (Users, Drivers, Orders, Favorites, Places, Tariffs).\n\n"
+                "Повторный импорт безопасен.",
+                "📥 <b>Import from Google Sheets</b>\n\nSend the old spreadsheet as a <b>file</b>:\n"
+                "• all at once — <b>.xlsx</b> (Sheets → ⋮ → Share & export → Save as → Excel), or\n"
+                "• sheet by sheet — <b>.csv</b> (Users, Drivers, Orders, Favorites, Places, Tariffs).\n\n"
+                "Importing twice is safe."),
+    "imp_need_file": ("📎 Ուղարկեք .xlsx կամ .csv ֆայլ (որպես ֆայլ, ոչ թե նկար)։", "📎 Отправьте файл .xlsx или .csv.",
+                      "📎 Send an .xlsx or .csv file."),
+    "imp_bad_type": ("⚠️ Աջակցվում են միայն .xlsx և .csv ֆայլերը։", "⚠️ Поддерживаются только файлы .xlsx и .csv.",
+                     "⚠️ Only .xlsx and .csv files are supported."),
+    "imp_download_failed": ("⚠️ Չհաջողվեց ներբեռնել ֆայլը (առավելագույնը 20 ՄԲ)։ Փորձեք կրկին։",
+                            "⚠️ Не удалось скачать файл (максимум 20 МБ). Попробуйте ещё раз.",
+                            "⚠️ Couldn't download the file (max 20 MB). Please try again."),
+    "imp_parse_failed": ("⚠️ Չհաջողվեց կարդալ ֆայլը։ Ստուգեք, որ այն Google Sheets-ից արտահանված .xlsx կամ .csv է։",
+                         "⚠️ Не удалось прочитать файл. Проверьте, что это .xlsx или .csv из Google Sheets.",
+                         "⚠️ Couldn't read the file. Make sure it's an .xlsx or .csv exported from Google Sheets."),
+    "imp_no_sheets": ("⚠️ Ֆայլում չգտա անհրաժեշտ թերթերը ({sheets})։ CSV-ի դեպքում ֆայլի անունը պետք է ավարտվի թերթի անունով, օր.՝ «… - Drivers.csv»։",
+                      "⚠️ В файле нет нужных листов ({sheets}). Для CSV имя файла должно заканчиваться названием листа, напр. «… - Drivers.csv».",
+                      "⚠️ No expected sheets found ({sheets}). For CSV the file name must end with the sheet name, e.g. “… - Drivers.csv”."),
+    "imp_result": ("✅ <b>Ներմուծված է՝</b> {file}", "✅ <b>Импортировано:</b> {file}", "✅ <b>Imported:</b> {file}"),
+    "imp_line": ("• {sheet}՝ {rows} տող, նոր՝ +{added}", "• {sheet}: {rows} строк, новых: +{added}", "• {sheet}: {rows} rows, new: +{added}"),
+    "imp_more_csv": ("Կարող եք ուղարկել նաև մնացածը՝ {sheets}, կամ սեղմել «✅ Ավարտել»։",
+                     "Можно отправить и остальные: {sheets}, или нажать «✅ Готово».",
+                     "You can send the rest too: {sheets}, or tap “✅ Done”."),
+    "imp_finished": ("📥 Ներմուծումն ավարտված է։", "📥 Импорт завершён.", "📥 Import finished."),
     "places_title": ("📌 <b>Անվանված վայրեր</b> ({n})", "📌 <b>Именованные места</b> ({n})", "📌 <b>Named places</b> ({n})"),
     "places_empty": ("Դեռ վայրեր չկան։ Ավելացրեք հայտնի տեղեր, որոնք Google-ը չի գտնում (օր.՝ «Դաչա Թեժ լեռ»)։",
                      "Мест пока нет. Добавьте известные места, которые Google не находит (напр. «Дача Теж Лер»).",
