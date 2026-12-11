@@ -37,7 +37,8 @@ def _clean(v):
 
 def parse_csv(data: bytes) -> list[dict]:
     text = data.decode("utf-8-sig", errors="replace")
-    return [{k.strip(): _clean(v) for k, v in r.items() if k} for r in csv.DictReader(io.StringIO(text))]
+    rows = [{k.strip(): _clean(v) for k, v in r.items() if k} for r in csv.DictReader(io.StringIO(text))]
+    return [r for r in rows if next(iter(r.values()), None) not in (None, "")]
 
 
 def parse_xlsx(data: bytes) -> dict[str, list[dict]]:
@@ -56,7 +57,7 @@ def parse_xlsx(data: bytes) -> dict[str, list[dict]]:
         keys = [str(h).strip() if h is not None else "" for h in header]
         lst = []
         for r in rows:
-            if r is None or all(v in (None, "") for v in r):
+            if r is None or r[0] in (None, ""):      # դատարկ տող (կամ միայն վանդակ)՝ բաց ենք թողնում
                 continue
             lst.append({k: _clean(v) for k, v in zip(keys, r) if k})
         out[name] = lst
