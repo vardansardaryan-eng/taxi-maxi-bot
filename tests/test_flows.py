@@ -390,3 +390,46 @@ async def test_new_order_notifies_regular_admins(bot):
     await bot.ctx.load_admins()
     await make_order(bot)
     assert any("Նոր պատվեր" in t for t in bot.tg.texts(650))
+
+
+def _signed_init_data(token: str, user: dict, auth_date: int | None = None) -> str:
+    import hashlib, hmac, json, time
+    from urllib.parse import urlencode
+    fields = {"auth_date": str(auth_date or int(time.time())), "query_id": "AAH", "user": json.dumps(user)}
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+def test_validate_init_data():
+    from taximaxi.webapp import validate_init_data
+    good = _signed_init_data("123:ABC", {"id": 1, "first_name": "A"})
+    assert validate_init_data(good, "123:ABC")["id"] == 1
+    assert validate_init_data(good, "123:WRONG") is None
+    assert validate_init_data(good.replace("first_name", "first_namX"), "123:ABC") is None
+    old = _signed_init_data("123:ABC", {"id": 1}, auth_date=1000)
+    assert validate_init_data(old, "123:ABC") is None
+    assert validate_init_data("", "123:ABC") is None
+
+
+async def test_dashboard_data(bot):
+    import json
+    from taximaxi.webapp import dashboard_data
+    await make_driver(bot, D1)
+    o = await make_order(bot)
+    await bot.cb(D1, f"accept:{o['id']}")
+    await bot.cb(D1, f"finish:{o['id']}")
+    await bot.cb(PAX, f"rate:{o['id']}:4")
+    await make_order(bot, pid=101)
+    data = await dashboard_data(bot.ctx, ADMIN, None, None)
+    json.dumps(data, default=str)
+    k = data["kpi"]
+    assert k["orders"] == 2 and k["done"] == 1 and k["revenue"] == o["price"] and k["rating"] == 4.0
+    assert len(data["daily"]) == 7 and sum(x["orders"] for x in data["daily"]) == 2
+    assert sum(data["hours"]) == 2 and data["ratings"][3] == 1
+    assert data["drivers"][0]["trips"] == 1 and data["drivers"][0]["lat"] is not None
+    assert len(data["active"]) == 1 and data["me"]["super"] is True
+    assert data["top_to"][0][0] == "Աբովյան 10, Երևան"
+    d = await dashboard_data(bot.ctx, ADMIN, "2026-01-01", "2025-01-01")    # սխալ հերթականություն՝ ուղղվում է
+    assert d["period"]["from"] <= d["period"]["to"]

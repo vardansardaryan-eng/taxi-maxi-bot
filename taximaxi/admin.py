@@ -35,7 +35,10 @@ async def panel_content(ctx: Ctx, cid: int) -> tuple[str, dict]:
     pending = await ctx.db.fetchval("SELECT COUNT(*) FROM drivers WHERE status='pending'")
     text = _("panel", n=len(today), rev=revenue, cur=ctx.cfg.cur, active=active, online=online, pending=pending,
              time=ctx.fmt(now(), "%d.%m %H:%M"))
-    rows = [
+    rows = []
+    if ctx.cfg.public_url:   # Telegram Mini App՝ մանրամասն վերլուծություն գրաֆիկներով
+        rows.append([{"text": _("a_miniapp"), "web_app": {"url": ctx.cfg.public_url + "/app"}}])
+    rows += [
         [btn(_("a_today"), "astat:1"), btn(_("a_7d"), "astat:7"), btn(_("a_30d"), "astat:30")],
         [btn(_("a_drivers"), "alist:0"), btn(_("a_active"), "aorders")],
         [btn(_("a_apps", n=pending), "apend"), btn(_("a_places"), "aplc")],

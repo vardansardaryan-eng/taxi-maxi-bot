@@ -486,6 +486,7 @@ _T: dict[str, tuple[str, str, str]] = {
     "role_super": ("👑 <b>Սուպերադմին</b>", "👑 <b>Суперадмин</b>", "👑 <b>Super admin</b>"),
     "role_super_short": ("սուպերադմին", "суперадмин", "super admin"),
     "role_admin_short": ("ադմին", "админ", "admin"),
+    "a_miniapp": ("📊 Վերլուծական վահանակ (Mini App)", "📊 Аналитика (Mini App)", "📊 Analytics dashboard (Mini App)"),
     "a_admins": ("👑 Ադմիններ", "👑 Админы", "👑 Admins"),
     "admins_title": ("👑 <b>Ադմիններ</b>", "👑 <b>Администраторы</b>", "👑 <b>Admins</b>"),
     "admins_hint": ("Սովորական ադմինը տեսնում է վերլուծությունը, վարորդներին, հայտերը, ակտիվ պատվերները և վայրերը։ "

@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TaxiMaxi · Analytics</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f3f5);
+    --text: var(--tg-theme-text-color, #111);
+    --hint: var(--tg-theme-hint-color, #8a8f98);
+    --link: var(--tg-theme-link-color, #2a7de1);
+    --accent: var(--tg-theme-button-color, #2a7de1);
+    --accent-text: var(--tg-theme-button-text-color, #fff);
+    --ok: #22a45d; --warn: #e8a400; --bad: #e2483d; --taxi: #ffc928;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg2); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 1000; background: var(--bg); padding: 10px 12px 0; box-shadow: 0 1px 0 rgba(0,0,0,.06); }
+  .title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
+  .title .logo { background: var(--taxi); color: #111; border-radius: 8px; padding: 2px 7px; font-size: 13px; letter-spacing: .5px; }
+  .title .sub { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--hint); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 8px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; background: var(--bg2); color: var(--text); font: inherit; font-size: 13px; }
+  .chip.on { background: var(--accent); color: var(--accent-text); }
+  .custom { display: none; gap: 6px; padding-bottom: 8px; align-items: center; font-size: 13px; }
+  .custom.show { display: flex; }
+  .custom input { flex: 1; min-width: 0; padding: 6px; border-radius: 8px; border: 1px solid var(--bg2); background: var(--bg2); color: var(--text); font: inherit; }
+  .tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; padding: 9px 12px; border: 0; background: none; color: var(--hint); font: inherit; font-size: 14px; border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  main { padding: 12px; max-width: 980px; margin: 0 auto; }
+  section.page { display: none; } section.page.on { display: block; }
+  .card { background: var(--bg); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; color: var(--hint); font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .kpi { background: var(--bg); border-radius: 12px; padding: 10px; }
+  .kpi .v { font-size: 20px; font-weight: 700; white-space: nowrap; }
+  .kpi .l { font-size: 12px; color: var(--hint); }
+  .kpi .s { font-size: 12px; color: var(--hint); margin-top: 2px; }
+  .chart { position: relative; height: 220px; }
+  .heat { width: 100%; border-collapse: collapse; font-size: 10px; table-layout: fixed; }
+  .heat td { height: 16px; border: 1px solid var(--bg); text-align: center; color: transparent; }
+  .heat th { font-weight: 400; color: var(--hint); font-size: 10px; }
+  .list .row { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bg2); align-items: flex-start; }
+  .list .row:last-child { border-bottom: 0; }
+  .row .main { flex: 1; min-width: 0; }
+  .row .name { font-weight: 600; }
+  .row .meta { font-size: 12px; color: var(--hint); overflow: hidden; text-overflow: ellipsis; }
+  .row .num { text-align: right; white-space: nowrap; font-weight: 600; }
+  .row .num small { display: block; font-weight: 400; color: var(--hint); font-size: 12px; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg2); color: var(--hint); margin-right: 4px; }
+  .b-online, .b-done { background: rgba(34,164,93,.15); color: var(--ok); }
+  .b-busy, .b-accepted, .b-in_progress { background: rgba(232,164,0,.18); color: #b07c00; }
+  .b-new { background: rgba(42,125,225,.15); color: var(--link); }
+  .b-blocked, .b-cancelled, .b-rejected { background: rgba(226,72,61,.15); color: var(--bad); }
+  .b-pending { background: rgba(138,143,152,.2); }
+  .search { width: 100%; padding: 9px 12px; border-radius: 10px; border: 0; background: var(--bg2); color: var(--text); font: inherit; margin-bottom: 8px; }
+  .filters { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
+  #map { height: 70vh; border-radius: var(--radius); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--hint); margin-top: 8px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .empty { color: var(--hint); text-align: center; padding: 18px 0; }
+  .details { display: none; font-size: 13px; padding: 6px 0 2px; color: var(--text); }
+  .row.open .details { display: block; }
+  .bar { height: 6px; background: var(--bg2); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  #state { text-align: center; color: var(--hint); padding: 40px 16px; }
+  .foot { text-align: center; color: var(--hint); font-size: 12px; padding: 6px 0 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><span class="logo">TAXI</span><span id="botName">TaxiMaxi</span><span class="sub" id="gen"></span></div>
+  <div class="chips" id="periods"></div>
+  <div class="custom" id="custom"><input type="date" id="dFrom"> – <input type="date" id="dTo"><button class="chip on" id="apply">OK</button></div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<main>
+  <div id="state">⏳</div>
+
+  <section class="page" id="p-overview">
+    <div class="grid" id="kpis"></div>
+    <div class="card" style="margin-top:12px"><h3 data-t="ordersByDay"></h3><div class="chart"><canvas id="cOrders"></canvas></div></div>
+    <div class="card"><h3 data-t="revenueByDay"></h3><div class="chart"><canvas id="cRevenue"></canvas></div></div>
+    <div class="card"><h3 data-t="byHour"></h3><div class="chart" style="height:180px"><canvas id="cHours"></canvas></div></div>
+    <div class="card"><h3 data-t="heatmap"></h3><div id="heat"></div></div>
+    <div class="card"><h3 data-t="tariffs"></h3><div class="chart"><canvas id="cTariffs"></canvas></div><div class="list" id="tariffList"></div></div>
+    <div class="card"><h3 data-t="ratings"></h3><div class="chart" style="height:170px"><canvas id="cRatings"></canvas></div></div>
+  </section>
+
+  <section class="page" id="p-drivers">
+    <div class="grid" id="dKpis"></div>
+    <div class="card" style="margin-top:12px">
+      <input class="search" id="dSearch" data-ph="searchDrivers">
+      <div class="filters" id="dFilters"></div>
+      <div class="list" id="dList"></div>
+    </div>
+  </section>
+
+  <section class="page" id="p-orders">
+    <div class="card"><h3 data-t="activeNow"></h3><div class="list" id="aList"></div></div>
+    <div class="card">
+      <h3 data-t="recentOrders"></h3>
+      <input class="search" id="oSearch" data-ph="searchOrders">
+      <div class="filters" id="oFilters"></div>
+      <div class="list" id="oList"></div>
+    </div>
+  </section>
+
+  <section class="page" id="p-pax">
+    <div class="grid" id="pKpis"></div>
+    <div class="card" style="margin-top:12px"><h3 data-t="newUsersByDay"></h3><div class="chart" style="height:180px"><canvas id="cUsers"></canvas></div></div>
+    <div class="card"><h3 data-t="topPassengers"></h3><div class="list" id="topPax"></div></div>
+    <div class="card"><h3 data-t="topFrom"></h3><div class="list" id="topFrom"></div></div>
+    <div class="card"><h3 data-t="topTo"></h3><div class="list" id="topTo"></div></div>
+    <div class="card"><h3 data-t="languages"></h3><div class="chart" style="height:180px"><canvas id="cLangs"></canvas></div></div>
+  </section>
+
+  <section class="page" id="p-map">
+    <div id="map"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:#22a45d"></i><span data-t="freeDriver"></span></span>
+      <span><i class="dot" style="background:#e8a400"></i><span data-t="busyDriver"></span></span>
+      <span><i class="dot" style="background:#e2483d"></i><span data-t="activePickup"></span></span>
+      <span><i class="dot" style="background:#2a7de1"></i><span data-t="periodPickup"></span></span>
+    </div>
+  </section>
+
+  <div class="foot" id="foot"></div>
+</main>
+
+<script>
+const I18N = {
+  hy: {
+    today:"Այսօր", yesterday:"Երեկ", d7:"7 օր", d30:"30 օր", d90:"90 օր", custom:"Ընտրել…",
+    overview:"📊 Ամփոփում", drivers:"🚖 Վարորդներ", orders:"🧾 Պատվերներ", pax:"👥 Ուղևորներ", map:"🗺 Քարտեզ",
+    k_orders:"Պատվերներ", k_done:"Ավարտված", k_cancelled:"Չեղարկված", k_revenue:"Շրջանառություն", k_avg:"Միջին ստուգում",
+    k_rpd:"Միջինը օրական", k_km:"Կիլոմետրեր", k_avgkm:"Միջին ուղևորություն", k_rating:"Միջին գնահատական",
+    k_wait:"Վարորդ գտնելու ժամանակ", k_pickup:"Մինչև ուղևորին", k_ride:"Ուղևորության տևողություն",
+    k_apps:"Վարորդի նոր հայտեր", k_activeDrv:"Աշխատած վարորդներ", k_open:"Ընթացքում",
+    k_pax:"Ուղևորներ", k_newPax:"Առաջին պատվեր", k_repeat:"Կրկնվող ուղևորներ", k_newUsers:"Նոր օգտատերեր",
+    k_online:"Առցանց", k_offline:"Անցանց", k_pending:"Սպասող", k_blocked:"Արգելափակված",
+    afterAccept:"վարորդ նշանակելուց հետո", ofOrders:"պատվերներից", ratedN:"գնահատական", min:"րոպե", km:"կմ",
+    ordersByDay:"Պատվերներ ըստ օրերի", revenueByDay:"Շրջանառություն ըստ օրերի", byHour:"Պատվերներ ըստ ժամերի",
+    heatmap:"Ծանրաբեռնվածություն՝ օր × ժամ", tariffs:"Սակագներ", ratings:"Գնահատականներ",
+    searchDrivers:"Որոնել վարորդ, համարանիշ…", searchOrders:"Որոնել՝ հասցե, անուն, #համար…",
+    all:"Բոլորը", activeNow:"Ակտիվ հիմա", recentOrders:"Ժամանակահատվածի պատվերներ",
+    newUsersByDay:"Նոր օգտատերեր ըստ օրերի", topPassengers:"Ակտիվ ուղևորներ", topFrom:"Հաճախ՝ որտեղից",
+    topTo:"Հաճախ՝ ուր", languages:"Լեզուներ",
+    freeDriver:"Ազատ վարորդ", busyDriver:"Զբաղված վարորդ", activePickup:"Ակտիվ պատվեր", periodPickup:"Պատվերներ (ժամանակահատված)",
+    done:"Ավարտված", cancelled:"Չեղարկված", open:"Ընթացքում", revenue:"Շրջանառություն",
+    trips:"ուղևոր.", noData:"Տվյալներ չկան", lastLoc:"Վերջին տեղադրություն", tariffsL:"Սակագներ", reg:"Գրանցված",
+    wait:"սպասում", ride:"ուղևորություն", driver:"Վարորդ", passenger:"Ուղևոր", allTime:"ընդամենը",
+    st_new:"Փնտրում", st_accepted:"Ճանապարհին", st_in_progress:"Ընթացքում", st_done:"Ավարտված", st_cancelled:"Չեղարկված",
+    ds_online:"Առցանց", ds_offline:"Անցանց", ds_pending:"Սպասում", ds_blocked:"Արգելափակված", ds_rejected:"Մերժված", ds_busy:"Զբաղված",
+    totals:"Ընդամենը՝ {u} օգտատեր • {o} պատվեր • {r} • {d} վարորդ",
+    openTelegram:"Բացեք այս էջը Telegram-ից՝ բոտի «🛠 Ադմինի վահանակ» → «📊 Mini App»։",
+    denied:"⛔ Մուտքը միայն ադմինների համար է։", error:"⚠️ Չհաջողվեց բեռնել տվյալները։", weekdays:["Երկ","Երք","Չրք","Հնգ","Ուրբ","Շբթ","Կիր"],
+  },
+  ru: {
+    today:"Сегодня", yesterday:"Вчера", d7:"7 дней", d30:"30 дней", d90:"90 дней", custom:"Выбрать…",
+    overview:"📊 Обзор", drivers:"🚖 Водители", orders:"🧾 Заказы", pax:"👥 Пассажиры", map:"🗺 Карта",
+    k_orders:"Заказы", k_done:"Завершено", k_cancelled:"Отменено", k_revenue:"Оборот", k_avg:"Средний чек",
+    k_rpd:"В среднем в день", k_km:"Километры", k_avgkm:"Средняя поездка", k_rating:"Средняя оценка",
+    k_wait:"Поиск водителя", k_pickup:"Подача", k_ride:"Длительность поездки",
+    k_apps:"Новые заявки водителей", k_activeDrv:"Работавшие водители", k_open:"В процессе",
+    k_pax:"Пассажиры", k_newPax:"Первый заказ", k_repeat:"Повторные пассажиры", k_newUsers:"Новые пользователи",
+    k_online:"На линии", k_offline:"Не на линии", k_pending:"Ожидают", k_blocked:"Заблокированы",
+    afterAccept:"после назначения водителя", ofOrders:"от заказов", ratedN:"оценок", min:"мин", km:"км",
+    ordersByDay:"Заказы по дням", revenueByDay:"Оборот по дням", byHour:"Заказы по часам",
+    heatmap:"Загрузка: день × час", tariffs:"Тарифы", ratings:"Оценки",
+    searchDrivers:"Поиск водителя, номера…", searchOrders:"Поиск: адрес, имя, #номер…",
+    all:"Все", activeNow:"Активные сейчас", recentOrders:"Заказы за период",
+    newUsersByDay:"Новые пользователи по дням", topPassengers:"Активные пассажиры", topFrom:"Частые адреса подачи",
+    topTo:"Частые направления", languages:"Языки",
+    freeDriver:"Свободный водитель", busyDriver:"Занятый водитель", activePickup:"Активный заказ", periodPickup:"Заказы (период)",
+    done:"Завершено", cancelled:"Отменено", open:"В процессе", revenue:"Оборот",
+    trips:"поездок", noData:"Нет данных", lastLoc:"Последняя геопозиция", tariffsL:"Тарифы", reg:"Зарегистрирован",
+    wait:"ожидание", ride:"поездка", driver:"Водитель", passenger:"Пассажир", allTime:"всего",
+    st_new:"Поиск", st_accepted:"В пути", st_in_progress:"Едет", st_done:"Завершён", st_cancelled:"Отменён",
+    ds_online:"На линии", ds_offline:"Не на линии", ds_pending:"Ожидает", ds_blocked:"Заблокирован", ds_rejected:"Отклонён", ds_busy:"Занят",
+    totals:"Всего: {u} польз. • {o} заказов • {r} • {d} водителей",
+    openTelegram:"Откройте эту страницу из Telegram: «🛠 Панель админа» → «📊 Mini App».",
+    denied:"⛔ Доступ только для администраторов.", error:"⚠️ Не удалось загрузить данные.", weekdays:["Пн","Вт","Ср","Чт","Пт","Сб","Вс"],
+  },
+  en: {
+    today:"Today", yesterday:"Yesterday", d7:"7 days", d30:"30 days", d90:"90 days", custom:"Custom…",
+    overview:"📊 Overview", drivers:"🚖 Drivers", orders:"🧾 Orders", pax:"👥 Passengers", map:"🗺 Map",
+    k_orders:"Orders", k_done:"Completed", k_cancelled:"Cancelled", k_revenue:"Revenue", k_avg:"Average fare",
+    k_rpd:"Average per day", k_km:"Kilometres", k_avgkm:"Average ride", k_rating:"Average rating",
+    k_wait:"Time to find driver", k_pickup:"Pickup time", k_ride:"Ride duration",
+    k_apps:"New driver applications", k_activeDrv:"Drivers who worked", k_open:"In progress",
+    k_pax:"Passengers", k_newPax:"First order", k_repeat:"Returning passengers", k_newUsers:"New users",
+    k_online:"Online", k_offline:"Offline", k_pending:"Pending", k_blocked:"Blocked",
+    afterAccept:"after a driver was assigned", ofOrders:"of orders", ratedN:"ratings", min:"min", km:"km",
+    ordersByDay:"Orders by day", revenueByDay:"Revenue by day", byHour:"Orders by hour",
+    heatmap:"Load: day × hour", tariffs:"Fares", ratings:"Ratings",
+    searchDrivers:"Search driver, plate…", searchOrders:"Search: address, name, #id…",
+    all:"All", activeNow:"Active now", recentOrders:"Orders in period",
+    newUsersByDay:"New users by day", topPassengers:"Most active passengers", topFrom:"Top pickups",
+    topTo:"Top destinations", languages:"Languages",
+    freeDriver:"Free driver", busyDriver:"Busy driver", activePickup:"Active order", periodPickup:"Orders (period)",
+    done:"Completed", cancelled:"Cancelled", open:"In progress", revenue:"Revenue",
+    trips:"rides", noData:"No data", lastLoc:"Last location", tariffsL:"Fares", reg:"Registered",
+    wait:"wait", ride:"ride", driver:"Driver", passenger:"Passenger", allTime:"all time",
+    st_new:"Searching", st_accepted:"On the way", st_in_progress:"Riding", st_done:"Completed", st_cancelled:"Cancelled",
+    ds_online:"Online", ds_offline:"Offline", ds_pending:"Pending", ds_blocked:"Blocked", ds_rejected:"Rejected", ds_busy:"Busy",
+    totals:"All time: {u} users • {o} orders • {r} • {d} drivers",
+    openTelegram:"Open this page from Telegram: “🛠 Admin panel” → “📊 Mini App”.",
+    denied:"⛔ Admins only.", error:"⚠️ Couldn't load data.", weekdays:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
+  },
+};
+
+const tg = window.Telegram ? window.Telegram.WebApp : null;
+let TT = I18N.hy, DATA = null, charts = {}, map = null, mapLayers = null;
+let state = { period: "d7", from: null, to: null, tab: "overview", dFilter: "all", oFilter: "all" };
+if (["overview", "drivers", "orders", "pax", "map"].includes(location.hash.slice(1))) state.tab = location.hash.slice(1);
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const t = (k) => TT[k] ?? k;
+const fmtN = (n) => n == null ? "—" : Number(n).toLocaleString("ru-RU").replace(/,/g, " ");
+const money = (n) => n == null ? "—" : fmtN(n) + " " + (DATA ? DATA.cur : "֏");
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const dtLocal = (iso) => { if (!iso) return "—"; const d = new Date(iso); return d.toLocaleString("ru-RU", { timeZone: DATA.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+const ymd = (d) => d.toISOString().slice(0, 10);
+
+function periodRange(p) {
+  const today = new Date(new Date().toLocaleString("en-US", { timeZone: (DATA && DATA.tz) || "Asia/Yerevan" }));
+  const back = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return ymd(d); };
+  if (p === "today") return [back(0), back(0)];
+  if (p === "yesterday") return [back(1), back(1)];
+  if (p === "d30") return [back(29), back(0)];
+  if (p === "d90") return [back(89), back(0)];
+  if (p === "custom") return [state.from || back(6), state.to || back(0)];
+  return [back(6), back(0)];
+}
+
+function buildChrome() {
+  document.querySelectorAll("[data-t]").forEach((e) => (e.textContent = t(e.dataset.t)));
+  document.querySelectorAll("[data-ph]").forEach((e) => (e.placeholder = t(e.dataset.ph)));
+  $("#periods").innerHTML = ["today", "yesterday", "d7", "d30", "d90", "custom"]
+    .map((p) => `<button class="chip ${state.period === p ? "on" : ""}" data-p="${p}">${t(p)}</button>`).join("");
+  $("#periods").querySelectorAll(".chip").forEach((b) => (b.onclick = () => {
+    state.period = b.dataset.p;
+    $("#custom").classList.toggle("show", state.period === "custom");
+    buildChrome();
+    if (state.period !== "custom") load();
+  }));
+  const tabs = ["overview", "drivers", "orders", "pax", "map"];
+  $("#tabs").innerHTML = tabs.map((k) => `<button class="tab ${state.tab === k ? "on" : ""}" data-k="${k}">${t(k)}</button>`).join("");
+  $("#tabs").querySelectorAll(".tab").forEach((b) => (b.onclick = () => { state.tab = b.dataset.k; showTab(); buildChrome(); }));
+}
+
+function showTab() {
+  document.querySelectorAll("section.page").forEach((s) => s.classList.toggle("on", s.id === "p-" + state.tab));
+  if (state.tab === "map") setTimeout(renderMap, 50);
+}
+
+async function load() {
+  const [from, to] = periodRange(state.period);
+  $("#state").style.display = DATA ? "none" : "block";
+  try {
+    const r = await fetch(`api/dashboard?from=${from}&to=${to}`, { headers: { "X-Init-Data": tg ? tg.initData : "" } });
+    if (r.status === 401) { $("#state").textContent = t("openTelegram"); $("#state").style.display = "block"; return; }
+    if (r.status === 403) { $("#state").textContent = t("denied"); $("#state").style.display = "block"; return; }
+    if (!r.ok) throw new Error(r.status);
+    DATA = await r.json();
+    TT = I18N[DATA.me.lang] || I18N.hy;
+    document.documentElement.lang = DATA.me.lang;
+    $("#state").style.display = "none";
+    buildChrome(); showTab(); render();
+  } catch (e) {
+    $("#state").textContent = t("error"); $("#state").style.display = "block";
+  }
+}
+
+function kpi(v, l, s) { return `<div class="kpi"><div class="v">${v}</div><div class="l">${esc(l)}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`; }
+function mins(v) { return v == null ? "—" : `${v} ${t("min")}`; }
+
+function render() {
+  const d = DATA, k = d.kpi;
+  $("#botName").textContent = d.bot;
+  $("#gen").textContent = d.generated;
+  const [f, to] = [d.period.from, d.period.to];
+  $("#dFrom").value = f; $("#dTo").value = to;
+
+  // --- Ամփոփում ---
+  $("#kpis").innerHTML = [
+    kpi(fmtN(k.orders), t("k_orders"), `${t("k_open")}: ${k.open}`),
+    kpi(fmtN(k.done), t("k_done"), `${k.conversion}% ${t("ofOrders")}`),
+    kpi(fmtN(k.cancelled), t("k_cancelled"), `${k.cancel_rate}% • ${k.cancelled_after_accept} ${t("afterAccept")}`),
+    kpi(money(k.revenue), t("k_revenue")),
+    kpi(money(k.avg_check), t("k_avg")),
+    kpi(money(k.revenue_per_day), t("k_rpd")),
+    kpi(`${fmtN(Math.round(k.km))} ${t("km")}`, t("k_km"), k.avg_km != null ? `${t("k_avgkm")}: ${k.avg_km} ${t("km")}` : ""),
+    kpi(k.rating != null ? `⭐ ${k.rating}` : "—", t("k_rating"), `${k.rated} ${t("ratedN")}`),
+    kpi(mins(k.avg_wait), t("k_wait")),
+    kpi(mins(k.avg_pickup), t("k_pickup")),
+    kpi(mins(k.avg_ride), t("k_ride")),
+    kpi(fmtN(k.active_drivers), t("k_activeDrv")),
+    kpi(fmtN(k.new_driver_apps), t("k_apps")),
+  ].join("");
+
+  const labels = d.daily.map((x) => x.date.slice(8, 10) + "." + x.date.slice(5, 7));
+  const grid = { color: "rgba(127,127,127,.15)" }, tc = css("--hint") || "#888";
+  const base = { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: tc, boxWidth: 12 } } },
+                 scales: { x: { ticks: { color: tc, maxRotation: 0, autoSkip: true }, grid }, y: { ticks: { color: tc, precision: 0 }, grid, beginAtZero: true } } };
+  chart("cOrders", { type: "bar", data: { labels, datasets: [
+      { label: t("done"), data: d.daily.map((x) => x.done), backgroundColor: "#22a45d", stack: "s" },
+      { label: t("cancelled"), data: d.daily.map((x) => x.cancelled), backgroundColor: "#e2483d", stack: "s" },
+      { label: t("open"), data: d.daily.map((x) => x.orders - x.done - x.cancelled), backgroundColor: "#2a7de1", stack: "s" },
+    ] }, options: { ...base, scales: { ...base.scales, x: { ...base.scales.x, stacked: true }, y: { ...base.scales.y, stacked: true } } } });
+  chart("cRevenue", { type: "line", data: { labels, datasets: [{ label: t("revenue"), data: d.daily.map((x) => x.revenue),
+      borderColor: "#ffc928", backgroundColor: "rgba(255,201,40,.25)", fill: true, tension: .3, pointRadius: 2 }] },
+      options: { ...base, plugins: { legend: { display: false } } } });
+  chart("cHours", { type: "bar", data: { labels: [...Array(24).keys()].map((h) => String(h).padStart(2, "0")),
+      datasets: [{ data: d.hours, backgroundColor: css("--accent") || "#2a7de1" }] }, options: { ...base, plugins: { legend: { display: false } } } });
+
+  const mx = Math.max(1, ...d.heat.flat());
+  $("#heat").innerHTML = `<table class="heat"><tr><th></th>${[...Array(24).keys()].map((h) => `<th>${h % 3 === 0 ? h : ""}</th>`).join("")}</tr>` +
+    d.heat.map((row, i) => `<tr><th>${TT.weekdays[i]}</th>${row.map((v) => `<td title="${v}" style="background:rgba(42,125,225,${v ? 0.12 + 0.88 * v / mx : 0.04})">${v}</td>`).join("")}</tr>`).join("") + "</table>";
+
+  const tcolors = ["#ffc928", "#2a7de1", "#22a45d", "#a855f7", "#e2483d", "#14b8a6", "#f97316"];
+  chart("cTariffs", { type: "doughnut", data: { labels: d.by_tariff.map((x) => x.name),
+      datasets: [{ data: d.by_tariff.map((x) => x.orders), backgroundColor: tcolors }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right", labels: { color: tc } } } } });
+  const maxRev = Math.max(1, ...d.by_tariff.map((x) => x.revenue));
+  $("#tariffList").innerHTML = d.by_tariff.map((x) => `<div class="row"><div class="main"><div class="name">${esc(x.name)}</div>
+      <div class="meta">${x.orders} ${t("k_orders").toLowerCase()} • ${x.done} ${t("done").toLowerCase()}</div>
+      <div class="bar"><i style="width:${100 * x.revenue / maxRev}%"></i></div></div><div class="num">${money(x.revenue)}</div></div>`).join("");
+  chart("cRatings", { type: "bar", data: { labels: ["1⭐", "2⭐", "3⭐", "4⭐", "5⭐"],
+      datasets: [{ data: d.ratings, backgroundColor: ["#e2483d", "#f97316", "#e8a400", "#84cc16", "#22a45d"] }] },
+      options: { ...base, indexAxis: "y", plugins: { legend: { display: false } } } });
+
+  // --- Վարորդներ ---
+  const st = d.totals.drivers || {};
+  $("#dKpis").innerHTML = [
+    kpi(fmtN(st.online || 0), t("k_online")), kpi(fmtN(st.offline || 0), t("k_offline")),
+    kpi(fmtN(st.pending || 0), t("k_pending")), kpi(fmtN(st.blocked || 0), t("k_blocked")),
+  ].join("");
+  const dfs = ["all", "online", "offline", "pending", "blocked"];
+  $("#dFilters").innerHTML = dfs.map((x) => `<button class="chip ${state.dFilter === x ? "on" : ""}" data-f="${x}">${x === "all" ? t("all") : t("ds_" + x)}</button>`).join("");
+  $("#dFilters").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { state.dFilter = b.dataset.f; render(); }));
+  renderDrivers();
+
+  // --- Պատվերներ ---
+  $("#aList").innerHTML = d.active.length ? d.active.map(orderRow).join("") : `<div class="empty">${t("noData")}</div>`;
+  const ofs = ["all", "done", "cancelled", "new", "accepted", "in_progress"];
+  $("#oFilters").innerHTML = ofs.map((x) => `<button class="chip ${state.oFilter === x ? "on" : ""}" data-f="${x}">${x === "all" ? t("all") : t("st_" + x)}</button>`).join("");
+  $("#oFilters").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { state.oFilter = b.dataset.f; render(); }));
+  renderOrders();
+
+  // --- Ուղևորներ ---
+  $("#pKpis").innerHTML = [
+    kpi(fmtN(k.passengers), t("k_pax")), kpi(fmtN(k.new_passengers), t("k_newPax")),
+    kpi(fmtN(k.repeat_passengers), t("k_repeat")), kpi(fmtN(k.new_users), t("k_newUsers")),
+  ].join("");
+  chart("cUsers", { type: "bar", data: { labels, datasets: [{ data: d.daily.map((x) => x.new_users), backgroundColor: "#a855f7" }] },
+      options: { ...base, plugins: { legend: { display: false } } } });
+  $("#topPax").innerHTML = d.top_passengers.length ? d.top_passengers.map((p, i) => `<div class="row"><div class="main"><div class="name">${i + 1}. ${esc(p.name)}</div>
+      <div class="meta">${t("allTime")}: ${p.all_time}</div></div><div class="num">${p.orders}<small>${money(p.spent)}</small></div></div>`).join("") : `<div class="empty">${t("noData")}</div>`;
+  const addrList = (arr) => arr.length ? arr.map(([a, n]) => `<div class="row"><div class="main"><div class="meta" style="color:var(--text)">${esc(a)}</div></div><div class="num">${n}</div></div>`).join("") : `<div class="empty">${t("noData")}</div>`;
+  $("#topFrom").innerHTML = addrList(d.top_from);
+  $("#topTo").innerHTML = addrList(d.top_to);
+  const ln = { hy: "🇦🇲 HY", ru: "🇷🇺 RU", en: "🇬🇧 EN" };
+  chart("cLangs", { type: "doughnut", data: { labels: Object.keys(d.langs).map((x) => ln[x] || x), datasets: [{ data: Object.values(d.langs), backgroundColor: ["#ffc928", "#2a7de1", "#22a45d", "#a855f7"] }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right", labels: { color: tc } } } } });
+
+  $("#foot").textContent = t("totals").replace("{u}", fmtN(d.totals.users)).replace("{o}", fmtN(d.totals.orders))
+    .replace("{r}", money(d.totals.revenue)).replace("{d}", fmtN(d.drivers.length));
+  if (state.tab === "map") renderMap();
+}
+
+function renderDrivers() {
+  const q = ($("#dSearch").value || "").toLowerCase();
+  const list = DATA.drivers.filter((x) => (state.dFilter === "all" || x.status === state.dFilter) &&
+    (!q || `${x.name} ${x.plate} ${x.phone} ${x.car}`.toLowerCase().includes(q)));
+  $("#dList").innerHTML = list.length ? list.map((x) => {
+    const stKey = x.busy ? "busy" : x.status;
+    return `<div class="row" onclick="this.classList.toggle('open')"><div class="main">
+      <div class="name">${esc(x.name)} <span class="badge b-${stKey}">${t("ds_" + stKey)}</span></div>
+      <div class="meta">🚗 ${esc(x.car)} • ${esc(x.plate)} • ⭐ ${x.rating ?? "—"} (${x.rating_count})</div>
+      <div class="details">📞 ${esc(x.phone)}<br>🏷 ${t("tariffsL")}: ${esc(x.tariffs.join(", "))}<br>
+        🛣 ${x.km} ${t("km")} ${x.period_rating ? "• ⭐ " + x.period_rating : ""}<br>📍 ${t("lastLoc")}: ${dtLocal(x.last_loc)}<br>
+        🗓 ${t("reg")}: ${dtLocal(x.created)}${x.block_reason ? "<br>⛔ " + esc(x.block_reason) : ""}</div>
+      </div><div class="num">${x.trips} ${t("trips")}<small>${money(x.revenue)}</small></div></div>`;
+  }).join("") : `<div class="empty">${t("noData")}</div>`;
+}
+
+function orderRow(o) {
+  const route = `${esc(o.from)} → ${esc(o.to)}`;
+  return `<div class="row" onclick="this.classList.toggle('open')"><div class="main">
+    <div class="name">#${o.id} <span class="badge b-${o.status}">${t("st_" + o.status)}</span><span class="badge">${esc(o.tariff)}</span></div>
+    <div class="meta">${dtLocal(o.created)} • ${route}</div>
+    <div class="details">👤 ${t("passenger")}: ${esc(o.passenger)} ${esc(o.phone || "")}<br>🚖 ${t("driver")}: ${esc(o.driver || "—")}<br>
+      🛣 ${o.km ?? "—"} ${t("km")} • ⏱ ${t("wait")}: ${mins(o.wait_min)} • ${t("ride")}: ${mins(o.ride_min)}${o.rating ? "<br>⭐ " + o.rating : ""}</div>
+    </div><div class="num">${o.price ? money(o.price) : "—"}</div></div>`;
+}
+
+function renderOrders() {
+  const q = ($("#oSearch").value || "").toLowerCase().replace(/^#/, "");
+  const list = DATA.recent.filter((o) => (state.oFilter === "all" || o.status === state.oFilter) &&
+    (!q || `${o.id} ${o.from} ${o.to} ${o.passenger} ${o.driver} ${o.phone}`.toLowerCase().includes(q)));
+  $("#oList").innerHTML = list.length ? list.slice(0, 100).map(orderRow).join("") : `<div class="empty">${t("noData")}</div>`;
+}
+
+function chart(id, cfg) {
+  if (!window.Chart) return;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+
+function renderMap() {
+  if (!window.L || !DATA) return;
+  if (!map) {
+    map = L.map("map", { zoomControl: true }).setView([40.18, 44.51], 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+    mapLayers = L.layerGroup().addTo(map);
+  }
+  map.invalidateSize();
+  mapLayers.clearLayers();
+  const pts = [];
+  const dot = (lat, lng, color, r, html) => { pts.push([lat, lng]); L.circleMarker([lat, lng], { radius: r, color, fillColor: color, fillOpacity: .85, weight: 2 }).bindPopup(html).addTo(mapLayers); };
+  DATA.recent.filter((o) => o.from_lat != null).forEach((o) => dot(o.from_lat, o.from_lng, "#2a7de1", 4, `#${o.id} • ${esc(o.from)}`));
+  DATA.active.filter((o) => o.from_lat != null).forEach((o) => dot(o.from_lat, o.from_lng, "#e2483d", 8, `#${o.id} ${t("st_" + o.status)}<br>${esc(o.from)} → ${esc(o.to)}`));
+  DATA.drivers.filter((x) => x.lat != null && x.status === "online").forEach((x) =>
+    dot(x.lat, x.lng, x.busy ? "#e8a400" : "#22a45d", 8, `🚖 ${esc(x.name)}<br>${esc(x.car)} • ${esc(x.plate)}`));
+  if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+}
+
+$("#dSearch").oninput = () => DATA && renderDrivers();
+$("#oSearch").oninput = () => DATA && renderOrders();
+$("#apply").onclick = () => { state.from = $("#dFrom").value; state.to = $("#dTo").value; load(); };
+
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor("bg_color"); } catch (e) {}
+}
+buildChrome(); showTab(); load();
+setInterval(() => { if (state.period === "today" || state.tab === "orders" || state.tab === "map") load(); }, 60000);
+</script>
+</body>
+</html>

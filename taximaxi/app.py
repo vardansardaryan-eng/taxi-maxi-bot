@@ -8,12 +8,15 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import json
 import logging
 from datetime import timedelta
 
+from pathlib import Path
+
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from .admin import process_broadcasts
@@ -108,6 +111,26 @@ def create_app() -> Starlette:
         _spawn(handle_update(state["ctx"], update))       # պատասխանում ենք անմիջապես, մշակում՝ ֆոնում
         return Response(status_code=200)
 
+    dashboard_html = (Path(__file__).parent / "static" / "dashboard.html").read_text(encoding="utf-8")
+
+    async def mini_app(_: Request) -> Response:
+        return HTMLResponse(dashboard_html, headers={"Cache-Control": "no-cache"})
+
+    async def api_dashboard(request: Request) -> Response:
+        from .webapp import dashboard_data, validate_init_data
+        user = validate_init_data(request.headers.get("X-Init-Data", ""), cfg.bot_token)
+        if not user:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        ctx = state["ctx"]
+        if not ctx.is_admin(int(user["id"])):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        try:
+            data = await dashboard_data(ctx, int(user["id"]), request.query_params.get("from"), request.query_params.get("to"))
+        except Exception as e:
+            await log_error(ctx, e, "api_dashboard")
+            return JSONResponse({"error": "server"}, status_code=500)
+        return JSONResponse(json.loads(json.dumps(data, default=str)))
+
     async def health(_: Request) -> Response:
         return PlainTextResponse(f"🚕 {cfg.bot_name} bot is running")
 
@@ -138,6 +161,8 @@ def create_app() -> Starlette:
         Route("/health", health),
         Route("/webhook-info", info),
         Route("/webhook", webhook, methods=["POST"]),
+        Route("/app", mini_app),
+        Route("/api/dashboard", api_dashboard),
     ], lifespan=lifespan)
 
 
