@@ -67,21 +67,46 @@ def esc(s: Any) -> str:
     return html.escape("" if s is None else str(s), quote=False)
 
 
-def btn(text: str, data: str) -> dict:
-    return {"text": text, "callback_data": data}
+# Կոճակների գույներ (Bot API 9.4, «style»)։ Հին Telegram հավելվածներում կոճակները կլինեն սովորական։
+SUCCESS, DANGER, PRIMARY = "success", "danger", "primary"
+_INLINE_STYLE = [
+    (("accept:", "finish:", "confirm", "dapprove:", "aunblock:", "abcsend", "favadd", "aplcadd", "aaddadm",
+      "atarnew", "aimpdone", "favsave:"), SUCCESS),
+    (("dcancel:", "pcancel:", "new_cancel", "abccancel", "dreject:", "ablock:", "favdel:", "aplcdel:", "adeladm:"), DANGER),
+    (("arrived:", "start:"), PRIMARY),
+]
+_REPLY_STYLE = {"order": PRIMARY, "pcancel": DANGER, "cancel": DANGER, "online": SUCCESS, "offline": DANGER,
+                "admin": PRIMARY}
+
+
+def btn(text: str, data: str, style: str | None = None) -> dict:
+    b = {"text": text, "callback_data": data}
+    if style is None:
+        style = next((st for prefixes, st in _INLINE_STYLE if data.startswith(prefixes)), None)
+    if style:
+        b["style"] = style
+    return b
 
 
 def inline(rows: list[list[dict]]) -> dict:
     return {"inline_keyboard": [r for r in rows if r]}
 
 
+def _reply_button(b):
+    if isinstance(b, dict):
+        return b
+    from .texts import button_action
+    style = _REPLY_STYLE.get(button_action(b) or "")
+    return {"text": b, "style": style} if style else b
+
+
 def kb(rows: list[list]) -> dict:
-    return {"keyboard": rows, "resize_keyboard": True}
+    return {"keyboard": [[_reply_button(b) for b in r] for r in rows], "resize_keyboard": True}
 
 
 def loc_btn(text: str) -> dict:
-    return {"text": text, "request_location": True}
+    return {"text": text, "request_location": True, "style": PRIMARY}
 
 
 def contact_btn(text: str) -> dict:
-    return {"text": text, "request_contact": True}
+    return {"text": text, "request_contact": True, "style": PRIMARY}

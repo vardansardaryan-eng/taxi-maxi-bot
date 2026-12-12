@@ -465,3 +465,12 @@ async def test_raw_destination_gets_city(bot):
     await bot.cb(PAX, "addr:raw")
     st = await bot.ctx.db.fetchval("SELECT data FROM states WHERE chat_id=$1", PAX)
     assert "Տիգրան Մեծ 65, Վանաձոր" in st
+
+
+def test_button_styles():
+    from taximaxi.tg import btn, kb
+    assert btn("✅", "accept:1")["style"] == "success"
+    assert btn("↩️", "dcancel:1")["style"] == "danger"
+    assert "style" not in btn("x", "tariff:econom")
+    k = kb([[T("hy", "btn_order")], [T("ru", "btn_cancel")], [T("en", "btn_my")]])["keyboard"]
+    assert k[0][0]["style"] == "primary" and k[1][0]["style"] == "danger" and k[2][0] == T("en", "btn_my")

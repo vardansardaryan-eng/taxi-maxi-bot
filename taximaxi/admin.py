@@ -37,7 +37,7 @@ async def panel_content(ctx: Ctx, cid: int) -> tuple[str, dict]:
              time=ctx.fmt(now(), "%d.%m %H:%M"))
     rows = []
     if ctx.cfg.public_url:   # Telegram Mini App՝ մանրամասն վերլուծություն գրաֆիկներով
-        rows.append([{"text": _("a_miniapp"), "web_app": {"url": ctx.cfg.public_url + "/app"}}])
+        rows.append([{"text": _("a_miniapp"), "web_app": {"url": ctx.cfg.public_url + "/app"}, "style": "primary"}])
     rows += [
         [btn(_("a_today"), "astat:1"), btn(_("a_7d"), "astat:7"), btn(_("a_30d"), "astat:30")],
         [btn(_("a_drivers"), "alist:0"), btn(_("a_active"), "aorders")],
@@ -324,7 +324,8 @@ async def tariff_card(ctx: Ctx, cid: int, key: str) -> tuple[str, dict] | None:
         [btn("✏️ 🇦🇲", f"atarf:{key}:name"), btn("✏️ 🇷🇺", f"atarf:{key}:name_ru"), btn("✏️ 🇬🇧", f"atarf:{key}:name_en")],
         [btn(_("f_base"), f"atarf:{key}:base"), btn(_("f_per_km"), f"atarf:{key}:per_km"),
          btn(_("f_min"), f"atarf:{key}:min_price")],
-        [btn(_("btn_tariff_hide") if t["active"] else _("btn_tariff_show"), f"atart:{key}")],
+        [btn(_("btn_tariff_hide") if t["active"] else _("btn_tariff_show"), f"atart:{key}",
+             "danger" if t["active"] else "success")],
         [btn(_("a_back_tariffs"), "atar")],
     ])
 
