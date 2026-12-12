@@ -296,15 +296,27 @@ _T: dict[str, tuple[str, str, str]] = {
     "online_now": ("🟢 Դուք առցանց եք։ Նոր պատվերները կգան այստեղ։\n🏷 Ձեր սակագները՝ {t}",
                    "🟢 Вы на линии. Новые заказы будут приходить сюда.\n🏷 Ваши тарифы: {t}",
                    "🟢 You're online. New orders will arrive here.\n🏷 Your fares: {t}"),
-    "enable_live": ("⚠️ Մոտակա պատվերներ ստանալու համար միացրեք <b>Live Location</b>՝\n📎 → Location → Share My Live Location (8 ժամ)",
-                    "⚠️ Чтобы получать ближайшие заказы, включите <b>трансляцию геопозиции</b>:\n📎 → Геопозиция → Транслировать (8 часов)",
-                    "⚠️ To get nearby orders, turn on <b>Live Location</b>:\n📎 → Location → Share My Live Location (8 hours)"),
-    "enable_live_for_pax": ("⚠️ Միացրեք <b>Live Location</b>, որ ուղևորը տեսնի ձեզ քարտեզի վրա՝\n📎 → Location → Share My Live Location",
-                            "⚠️ Включите <b>трансляцию геопозиции</b>, чтобы пассажир видел вас на карте:\n📎 → Геопозиция → Транслировать",
-                            "⚠️ Turn on <b>Live Location</b> so the passenger can see you on the map:\n📎 → Location → Share My Live Location"),
+    "enable_live": ("📍 Որ մոտակա պատվերներ ստանաք, սեղմեք ներքևի «📍 Թարմացնել տեղադրությունը» կոճակը։\n"
+                    "Ավելի լավ է միացնել <b>Live Location</b>, որ տեղադրությունը թարմանա ինքնաբերաբար՝ 📎 → Location → Share My Live Location (8 ժամ)",
+                    "📍 Чтобы получать ближайшие заказы, нажмите кнопку «📍 Обновить геопозицию» внизу.\n"
+                    "Лучше включить <b>трансляцию геопозиции</b> — тогда она обновляется сама: 📎 → Геопозиция → Транслировать (8 часов)",
+                    "📍 To get nearby orders, tap the “📍 Update my location” button below.\n"
+                    "Better yet, turn on <b>Live Location</b> so it updates automatically: 📎 → Location → Share My Live Location (8 hours)"),
+    "enable_live_for_pax": ("📍 Որ ուղևորը տեսնի ձեզ քարտեզի վրա, սեղմեք ներքևի «📍 Թարմացնել տեղադրությունը» կոճակը։\n"
+                            "Որ մեքենան քարտեզի վրա շարժվի ինքնաբերաբար, միացրեք <b>Live Location</b>՝ 📎 → Location → Share My Live Location",
+                            "📍 Чтобы пассажир видел вас на карте, нажмите кнопку «📍 Обновить геопозицию» внизу.\n"
+                            "Чтобы машина двигалась на карте сама, включите <b>трансляцию геопозиции</b>: 📎 → Геопозиция → Транслировать",
+                            "📍 So the passenger can see you on the map, tap the “📍 Update my location” button below.\n"
+                            "To have the car move on the map automatically, turn on <b>Live Location</b>: 📎 → Location → Share My Live Location"),
     "offline_now": ("🔴 Դուք անցանց եք։ Պատվերներ չեք ստանա։", "🔴 Вы не на линии. Заказы приходить не будут.",
                     "🔴 You're offline. You won't receive orders."),
     "loc_updated": ("📍 Տեղադրությունը թարմացված է։", "📍 Геопозиция обновлена.", "📍 Location updated."),
+    "loc_updated_ride": ("📍 Տեղադրությունը թարմացված է, ուղևորը տեսնում է ձեզ քարտեզի վրա։\n"
+                         "Live Location-ով (📎 → Location → Share My Live Location) մեքենան կշարժվի ինքնաբերաբար, առանց կոճակի։",
+                         "📍 Геопозиция обновлена, пассажир видит вас на карте.\n"
+                         "С трансляцией геопозиции (📎 → Геопозиция → Транслировать) машина будет двигаться сама, без кнопки.",
+                         "📍 Location updated — the passenger can see you on the map.\n"
+                         "With Live Location (📎 → Location → Share My Live Location) the car moves by itself, no button needed."),
     "card_title": ("🆕 <b>Պատվեր #{id}</b>", "🆕 <b>Заказ #{id}</b>", "🆕 <b>Order #{id}</b>"),
     "pax_from_you": ("🚗 Ուղևորը ձեզնից ~{km} կմ է", "🚗 Пассажир в ~{km} км от вас", "🚗 Passenger is ~{km} km away"),
     "not_driver": ("Դուք գրանցված վարորդ չեք", "Вы не зарегистрированы как водитель", "You're not a registered driver"),

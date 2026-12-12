@@ -82,7 +82,8 @@ async def handle_message(ctx: Ctx, m: dict) -> None:
         if loc:
             await update_driver_location(ctx, cid, loc["latitude"], loc["longitude"], force=True)
             if not loc.get("live_period"):
-                await ctx.tg.send(cid, _("loc_updated"))
+                from .common import driver_active_order
+                await ctx.tg.send(cid, _("loc_updated_ride" if await driver_active_order(ctx, cid) else "loc_updated"))
             return
         if action == "online":
             return await driver.go_online(ctx, cid, d)
