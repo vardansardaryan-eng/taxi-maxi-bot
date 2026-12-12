@@ -433,3 +433,35 @@ async def test_dashboard_data(bot):
     assert data["top_to"][0][0] == "Աբովյան 10, Երևան"
     d = await dashboard_data(bot.ctx, ADMIN, "2026-01-01", "2025-01-01")    # սխալ հերթականություն՝ ուղղվում է
     assert d["period"]["from"] <= d["period"]["to"]
+
+
+async def test_city_only_result_shows_full_address():
+    from taximaxi.geo import Maps
+
+    class Resp:
+        def __init__(self, d): self.d = d
+        def json(self): return self.d
+
+    class Http:
+        async def get(self, url, params=None, **kw):
+            return Resp({"status": "OK", "results": [
+                {"place_id": "v", "formatted_address": "Վանաձոր, Հայաստան", "types": ["locality", "political"],
+                 "geometry": {"location": {"lat": 40.81, "lng": 44.49}}}]})
+    m = Maps("key", Http())
+    res = await m.find_places("Տիգրան Մեծ 65", {"city": "Վանաձոր", "lat": 40.8, "lng": 44.48}, "Երևան")
+    assert res == [{"label": "Տիգրան Մեծ 65, Վանաձոր", "lat": 40.81, "lng": 44.49, "approx": True}]
+    res = await m.find_places("Վանաձոր, Տիգրան Մեծ 65", {}, "Երևան")
+    assert res[0]["label"] == "Վանաձոր, Տիգրան Մեծ 65"
+
+
+async def test_raw_destination_gets_city(bot):
+    bot.ctx.maps.places = {"Տիգրան": [{"label": "Տիգրան Մեծ 65, Վանաձոր", "lat": 40.81, "lng": 44.49, "approx": True}]}
+    await bot.msg(PAX, "/start")
+    await bot.msg(PAX, T("hy", "btn_order"))
+    await bot.contact(PAX, "+374")
+    await bot.location(PAX, 40.812, 44.488)            # Վանաձոր
+    await bot.msg(PAX, "Տիգրան Մեծ 65")
+    assert ("📍 Տիգրան Մեծ 65, Վանաձոր", "addr:0") in bot.tg.buttons(PAX)
+    await bot.cb(PAX, "addr:raw")
+    st = await bot.ctx.db.fetchval("SELECT data FROM states WHERE chat_id=$1", PAX)
+    assert "Տիգրան Մեծ 65, Վանաձոր" in st

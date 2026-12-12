@@ -9,6 +9,10 @@ from urllib.parse import unquote
 log = logging.getLogger("taximaxi.geo")
 
 AM_BOX = {"s": 38.83, "w": 43.44, "n": 41.31, "e": 46.63}
+# Google-ի «կոպիտ» արդյունքներ՝ միայն քաղաք/թաղամաս, առանց փողոցի
+COARSE_TYPES = {"locality", "political", "sublocality", "sublocality_level_1", "sublocality_level_2",
+                "administrative_area_level_2", "administrative_area_level_3", "colloquial_area", "postal_code",
+                "neighborhood", "postal_town"}
 
 
 def in_armenia(lat: float, lng: float) -> bool:
@@ -221,15 +225,24 @@ class Maps:
                 loc = (x.get("geometry") or {}).get("location")
                 if not loc or not in_armenia(loc["lat"], loc["lng"]):
                     continue
-                if set(x.get("types", [])) & {"country", "administrative_area_level_1"}:
+                types = set(x.get("types", []))
+                if types & {"country", "administrative_area_level_1"}:
                     continue
                 label = short_addr(x.get("formatted_address", ""))
+                approx = bool(types) and types <= COARSE_TYPES
+                if approx:
+                    # Google-ը գտել է միայն քաղաքը (օր.՝ «Վանաձոր»)՝ ցույց ենք տալիս գրված հասցեն + քաղաքը,
+                    # կոորդինատները՝ քաղաքի (մոտավոր)
+                    city = label.split(",")[0].strip()
+                    label = q.strip() if (city_in(q) or city in q) else f"{q.strip()}, {city}"
                 if not label or x.get("place_id") in seen or label in seen or len(out) >= 5:
                     continue
                 seen.update({x.get("place_id"), label})
-                out.append({"label": label, "lat": loc["lat"], "lng": loc["lng"]})
+                out.append({"label": label, "lat": loc["lat"], "lng": loc["lng"], "approx": approx})
         if ctx.get("lat") is not None:
-            out.sort(key=lambda p: haversine_km(ctx["lat"], ctx["lng"], p["lat"], p["lng"]))
+            out.sort(key=lambda p: (p["approx"], haversine_km(ctx["lat"], ctx["lng"], p["lat"], p["lng"])))
+        else:
+            out.sort(key=lambda p: p["approx"])
         return out
 
     async def route_km(self, a: tuple | str, b: tuple | str, road_factor: float = 1.3) -> float | None:

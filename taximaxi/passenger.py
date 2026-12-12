@@ -97,14 +97,17 @@ async def handle_addr_input(ctx: Ctx, m: dict, st: dict, which: str) -> None:
         label = await ctx.maps.reverse_label(c[0], c[1], _.lang) or f"📍 {c[0]:.5f}, {c[1]:.5f}"
         return await apply_place(ctx, cid, st, which, {"label": label, "lat": c[0], "lng": c[1]})
 
+    raw = text
+    if which == "to" and st.get("fromCity") and not city_in(text):    # «Տիգրան Մեծ 65» → «Տիգրան Մեծ 65, Վանաձոր»
+        raw = f"{text}, {st['fromCity']}"
     near = {"city": st.get("fromCity", ""), "lat": st.get("fromLat"), "lng": st.get("fromLng")} if which == "to" else {}
     places = (await find_local_places(ctx, text) +
               await ctx.maps.find_places(text, near, ctx.cfg.city_hint, _.lang))[:6]
     if not places:
         if ctx.maps.enabled:
             await ctx.tg.send(cid, _("addr_not_found"))
-        return await apply_place(ctx, cid, st, which, {"label": text})
-    st.update(step=PICK_STEP[which], raw=text, cands=places)
+        return await apply_place(ctx, cid, st, which, {"label": raw})
+    st.update(step=PICK_STEP[which], raw=raw, cands=places)
     await set_state(ctx, cid, st)
     rows = [[btn(("" if p.get("local") else "📍 ") + p["label"], f"addr:{i}")] for i, p in enumerate(places)]
     rows.append([btn(_("btn_keep_raw"), "addr:raw")])
