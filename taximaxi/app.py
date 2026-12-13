@@ -19,7 +19,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from .admin import process_broadcasts
+from .admin import daily_backup, process_broadcasts
 from .common import Ctx, log_error, now
 from .config import Config
 from .db import make_database
@@ -81,6 +81,7 @@ async def background_loop(ctx: Ctx, webhook: bool = True) -> None:
                 last_hook_check = now()
             await escalate_orders(ctx)
             await process_broadcasts(ctx, budget_sec=10)
+            await daily_backup(ctx)
             if now() - last_cleanup > timedelta(hours=6):
                 await ctx.db.execute("DELETE FROM updates WHERE time < $1", now() - timedelta(days=2))
                 await ctx.db.execute("DELETE FROM states WHERE updated < $1", now() - timedelta(days=7))

@@ -120,6 +120,16 @@ async def log_error(ctx: Ctx, err: Any, context: Any = "") -> None:
         pass
 
 
+# ---------- Պարզ «բանալի-արժեք» պահոց ----------
+async def get_kv(ctx: Ctx, key: str) -> str | None:
+    return await ctx.db.fetchval("SELECT value FROM kv WHERE key=$1", key)
+
+
+async def set_kv(ctx: Ctx, key: str, value: str) -> None:
+    await ctx.db.execute("INSERT INTO kv(key, value) VALUES ($1, $2) "
+                         "ON CONFLICT (key) DO UPDATE SET value=excluded.value", key, value)
+
+
 # ---------- Տվյալներ ----------
 async def save_user(ctx: Ctx, frm: dict) -> None:
     cid = int(frm["id"])

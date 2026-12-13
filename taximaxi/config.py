@@ -50,6 +50,8 @@ class Config:
     default_driver_tariffs: str = "econom"
     driver_photos: bool = True
     max_favs: int = 6
+    daily_backup: bool = True          # ամեն օր backup սուպերադմիններին
+    backup_hour: int = 3               # տեղական ժամով
 
     # Մոտակա վարորդների որոնում ալիքներով՝ (շառավիղ կմ, առավելագույն վարորդներ)
     waves: tuple = ((3, 3), (7, 5), (15, 10))
@@ -96,6 +98,8 @@ class Config:
             default_driver_tariffs=e("DEFAULT_DRIVER_TARIFFS", "econom") or "econom",
             driver_photos=_bool(e("DRIVER_PHOTOS"), True),
             max_favs=int(e("MAX_FAVS", "6") or 6),
+            daily_backup=_bool(e("DAILY_BACKUP"), True),
+            backup_hour=int(e("BACKUP_HOUR", "3") or 3),
             wave_sec=int(e("WAVE_SEC", "45") or 45),
             order_timeout_min=int(e("ORDER_TIMEOUT_MIN", "20") or 20),
         )

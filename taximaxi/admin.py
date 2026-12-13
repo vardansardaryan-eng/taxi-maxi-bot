@@ -13,12 +13,12 @@ from .texts import T
 from .tg import btn, esc, inline, kb, loc_btn
 
 ADMIN_ACTS = {"adm", "astat", "alist", "adrv", "ablock", "aunblock", "amsg", "abc", "abcsend", "abccancel",
-              "aorders", "apend", "atog", "atar", "atare", "atarf", "atart", "atarnew", "aplc", "aplcadd", "aplcdel", "aimp", "aimpdone", "aadm", "aaddadm", "adeladm"}
+              "aorders", "apend", "atog", "atar", "atare", "atarf", "atart", "atarnew", "aplc", "aplcadd", "aplcdel", "aimp", "aimpdone", "aadm", "aaddadm", "adeladm", "abkv", "abkp", "arst", "arstok", "arstno"}
 # Միայն սուպերադմինի համար (Render-ի ADMIN_IDS)
 SUPER_ACTS = {"ablock", "aunblock", "abc", "abcsend", "abccancel", "atar", "atare", "atarf", "atart", "atarnew",
-              "aimp", "aimpdone", "aadm", "aaddadm", "adeladm"}
+              "aimp", "aimpdone", "aadm", "aaddadm", "adeladm", "abkv", "abkp", "arst", "arstok", "arstno"}
 SUPER_STEPS = {"adm_block_reason", "adm_bc", "adm_bc_confirm", "adm_tar_field", "adm_tar_new", "adm_import",
-               "adm_add_admin"}
+               "adm_add_admin", "adm_restore"}
 BC_TARGETS = ("drivers", "online", "passengers")
 DSTATUS_ICON = {"online": "🟢", "offline": "⚪", "pending": "⏳", "blocked": "⛔", "rejected": "❌"}
 PAGE = 8
@@ -49,6 +49,7 @@ async def panel_content(ctx: Ctx, cid: int) -> tuple[str, dict]:
             [btn(_("a_tariffs"), "atar"), btn(_("a_admins"), "aadm")],
             [btn(_("a_bc_drivers"), "abc:drivers"), btn(_("a_bc_online"), "abc:online")],
             [btn(_("a_bc_pax"), "abc:passengers"), btn(_("a_import"), "aimp")],
+            [btn(_("a_backup"), "abkv")],
         ]
     rows.append([btn(_("a_refresh"), "adm")])
     return text, inline(rows)
@@ -495,6 +496,109 @@ async def add_admin_step(ctx: Ctx, m: dict, st: dict) -> None:
     await ctx.tg.send(cid, *(await admins_view(ctx, cid)))
 
 
+# ---------- Backup և վերականգնում (սուպերադմին) ----------
+async def backup_view(ctx: Ctx, cid: int) -> tuple[str, dict]:
+    from .common import get_kv
+    _ = await tr(ctx, cid)
+    last = await get_kv(ctx, "last_backup")
+    auto = _("bk_auto_on", hour=f"{ctx.cfg.backup_hour:02d}:00") if ctx.cfg.daily_backup else _("bk_auto_off")
+    text = _("bk_title") + "\n\n" + _("bk_last", t=esc(last or "—")) + "\n" + auto + "\n\n" + _("bk_hint")
+    return text, inline([
+        [btn(_("btn_bk_now"), "abkp", "success")],
+        [btn(_("btn_restore"), "arst", "danger")],
+        [btn(_("a_home"), "adm")],
+    ])
+
+
+async def send_backup(ctx: Ctx, to: list[int], caption_key: str) -> bool:
+    """Ստեղծում է backup և ուղարկում նշված սուպերադմիններին։"""
+    from .backup import backup_filename, create_backup
+    from .common import log_error, set_kv
+    try:
+        data, counts = await create_backup(ctx.db)
+    except Exception as e:
+        await log_error(ctx, e, "create_backup")
+        return False
+    name = backup_filename(ctx.local(now()))
+    ok = False
+    for a in to:
+        _ = await tr(ctx, a)
+        lines = ", ".join(f"{k}: {v}" for k, v in counts.items())
+        r = await ctx.tg.send_document(a, name, data, _(caption_key) + "\n" + esc(lines))
+        ok = ok or bool(r.get("ok"))
+    if ok:
+        await set_kv(ctx, "last_backup", ctx.fmt(now(), "%d.%m.%Y %H:%M"))
+    return ok
+
+
+async def daily_backup(ctx: Ctx) -> None:
+    """Ֆոնային ցիկլից՝ օրը մեկ անգամ, BACKUP_HOUR-ից հետո։"""
+    from .common import get_kv, set_kv
+    if not ctx.cfg.daily_backup or not ctx.cfg.admin_ids:
+        return
+    local = ctx.local(now())
+    today = local.date().isoformat()
+    if local.hour < ctx.cfg.backup_hour or await get_kv(ctx, "auto_backup_date") == today:
+        return
+    await set_kv(ctx, "auto_backup_date", today)
+    await send_backup(ctx, list(ctx.cfg.admin_ids), "bk_auto_caption")
+
+
+async def restore_file_step(ctx: Ctx, m: dict, st: dict) -> None:
+    from .backup import backup_counts, read_backup
+    cid = m["chat"]["id"]
+    _ = await tr(ctx, cid)
+    doc = m.get("document")
+    if not doc:
+        return await ctx.tg.send(cid, _("rs_need_file"))
+    data = await ctx.tg.download(doc["file_id"])
+    if not data:
+        return await ctx.tg.send(cid, _("imp_download_failed"))
+    try:
+        payload = read_backup(data)
+    except ValueError:
+        return await ctx.tg.send(cid, _("rs_bad_file"))
+    counts = backup_counts(payload)
+    created = payload.get("created", "")
+    try:
+        from datetime import datetime as _dt
+        created = ctx.fmt(_dt.fromisoformat(created), "%d.%m.%Y %H:%M")
+    except ValueError:
+        pass
+    st.update(file_id=doc["file_id"], file_name=doc.get("file_name") or "backup")
+    await set_state(ctx, cid, st)
+    lines = "\n".join(f"• {k}: {v}" for k, v in counts.items())
+    await ctx.tg.send(cid, _("rs_confirm", created=esc(created), lines=lines),
+                      inline([[btn(_("btn_rs_yes"), "arstok", "danger")], [btn(_("btn_cancel"), "arstno", "primary")]]))
+
+
+async def restore_confirmed(ctx: Ctx, cid: int, chat: int, mid: int) -> str:
+    from .backup import read_backup, restore_backup
+    from .common import get_state, log_error
+    _ = await tr(ctx, cid)
+    st = await get_state(ctx, cid)
+    if not st or st.get("step") != "adm_restore" or not st.get("file_id"):
+        return _("stale")
+    data = await ctx.tg.download(st["file_id"])
+    if not data:
+        return _("imp_download_failed")
+    payload = read_backup(data)
+    await ctx.tg.edit(chat, mid, _("rs_running"))
+    # Ապահովության համար՝ նախ ընթացիկ տվյալների backup
+    await send_backup(ctx, [cid], "bk_before_restore")
+    try:
+        counts = await restore_backup(ctx.db, payload)
+    except Exception as e:
+        await log_error(ctx, e, "restore_backup")
+        await ctx.tg.send(cid, _("rs_failed"))
+        return ""
+    ctx.langs.clear()
+    await ctx.load_admins()
+    lines = "\n".join(f"• {k}: {v}" for k, v in counts.items())
+    await home_menu(ctx, cid, _("rs_done", lines=lines))
+    return ""
+
+
 # ---------- Ներմուծում Google Sheets-ից ----------
 async def import_step(ctx: Ctx, m: dict, st: dict) -> None:
     from .importer import SHEETS, import_tables, parse_upload
@@ -570,6 +674,8 @@ async def admin_step(ctx: Ctx, m: dict, st: dict) -> None:
                                  inline([[btn(_("btn_send_n", n=n), "abcsend"), btn(_("btn_cancel"), "abccancel")]]))
     if step == "adm_bc_confirm":
         return await ctx.tg.send(cid, _("bc_press_button"))
+    if step == "adm_restore":
+        return await restore_file_step(ctx, m, st)
     if step == "adm_import":
         return await import_step(ctx, m, st)
     if step in ("adm_tar_field", "adm_tar_new"):
@@ -687,6 +793,20 @@ async def admin_callback(ctx: Ctx, cid: int, parts: list[str], chat: int, mid: i
             await home_menu(ctx, int(arg), __("you_not_admin"))
         await edit(chat, mid, *(await admins_view(ctx, cid)))
         return _("deleted") if n else ""
+    elif act == "abkv":
+        await edit(chat, mid, *(await backup_view(ctx, cid)))
+    elif act == "abkp":
+        ok = await send_backup(ctx, [cid], "bk_manual")
+        return _("bk_sent") if ok else _("bk_failed")
+    elif act == "arst":
+        await set_state(ctx, cid, {"step": "adm_restore"})
+        await ctx.tg.send(cid, _("rs_ask"), kb([[_("btn_cancel")]]))
+    elif act == "arstno":
+        await clear_state(ctx, cid)
+        await edit(chat, mid, _("rs_cancelled"))
+        await home_menu(ctx, cid)
+    elif act == "arstok":
+        return await restore_confirmed(ctx, cid, chat, mid)
     elif act == "aimp":
         await set_state(ctx, cid, {"step": "adm_import", "done": {}})
         await ctx.tg.send(cid, _("imp_ask"), kb([[_("btn_cancel")]]))

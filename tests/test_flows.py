@@ -474,3 +474,62 @@ def test_button_styles():
     assert "style" not in btn("x", "tariff:econom")
     k = kb([[T("hy", "btn_order")], [T("ru", "btn_cancel")], [T("en", "btn_my")]])["keyboard"]
     assert k[0][0]["style"] == "primary" and k[1][0]["style"] == "danger" and k[2][0] == T("en", "btn_my")
+
+
+async def test_backup_and_restore(bot):
+    db = bot.ctx.db
+    await make_driver(bot, D1)
+    o = await make_order(bot)
+    await bot.cb(D1, f"accept:{o['id']}")
+    await bot.cb(D1, f"finish:{o['id']}")
+    await insert_row(bot.ctx, "admins", {"chat_id": 650, "added_by": "x", "created": now()})
+    await bot.ctx.load_admins()
+
+    # ձեռքով backup
+    assert await bot.cb(ADMIN, "abkp") == T("hy", "bk_sent")
+    doc = [p for m, p in bot.tg.calls if m == "sendDocument"][-1]
+    assert doc["chat_id"] == ADMIN and doc["filename"].startswith("taximaxi-backup-") and doc["filename"].endswith(".json.gz")
+    backup_id = doc["file_id"]
+
+    # «վթար»՝ տվյալները կորել են
+    for t in ("orders", "drivers", "admins", "places"):
+        await db.execute(f"DELETE FROM {t}")
+    await update_row(bot.ctx, "tariffs", "key", "econom", {"base": 9999})
+    await bot.ctx.load_admins()
+
+    # վերականգնում
+    await bot.cb(ADMIN, "arst")
+    await bot.msg(ADMIN, document={"file_id": "X", "file_name": "photo.jpg"})
+    assert T("hy", "rs_need_file") in bot.tg.last_text(ADMIN) or T("hy", "imp_download_failed") in bot.tg.last_text(ADMIN)
+    bot.tg.files["BAD"] = b"hello"
+    await bot.msg(ADMIN, document={"file_id": "BAD", "file_name": "x.json.gz"})
+    assert T("hy", "rs_bad_file") in bot.tg.last_text(ADMIN)
+    await bot.msg(ADMIN, document={"file_id": backup_id, "file_name": "taximaxi-backup.json.gz"})
+    assert ("⚠️ Այո, վերականգնել", "arstok") in bot.tg.buttons(ADMIN)
+    n_docs = len([1 for m, _ in bot.tg.calls if m == "sendDocument"])
+    await bot.cb(ADMIN, "arstok")
+    assert len([1 for m, _ in bot.tg.calls if m == "sendDocument"]) == n_docs + 1        # backup՝ վերականգնումից առաջ
+
+    r = await get_order(bot.ctx, o["id"])
+    assert r and r["status"] == "done" and r["finished_at"] is not None
+    assert await db.fetchval("SELECT status FROM drivers WHERE chat_id=$1", D1) == "online"
+    assert await db.fetchval("SELECT base FROM tariffs WHERE key='econom'") != 9999
+    assert bot.ctx.is_admin(650)
+    o2 = await make_order(bot, pid=101)
+    assert o2["id"] == o["id"] + 1
+
+
+async def test_daily_backup_once(bot):
+    from taximaxi.admin import daily_backup
+    bot.ctx.cfg.backup_hour = 0
+    await daily_backup(bot.ctx)
+    await daily_backup(bot.ctx)
+    docs = [p for m, p in bot.tg.calls if m == "sendDocument"]
+    assert len(docs) == 1 and docs[0]["chat_id"] == ADMIN
+
+
+async def test_backup_super_only(bot):
+    await insert_row(bot.ctx, "admins", {"chat_id": 650, "added_by": "x", "created": now()})
+    await bot.ctx.load_admins()
+    assert await bot.cb(650, "abkp") == T("hy", "super_only")
+    assert await bot.cb(650, "arst") == T("hy", "super_only")

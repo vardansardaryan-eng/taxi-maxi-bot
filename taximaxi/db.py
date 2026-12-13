@@ -20,6 +20,13 @@ class Database:
     async def fetch(self, sql: str, *args: Any) -> list[dict]: raise NotImplementedError
     async def execute(self, sql: str, *args: Any) -> int: raise NotImplementedError
 
+    async def execute_tx(self, stmts: list[tuple]) -> None:
+        """Մի քանի հարցում մեկ տրանզակցիայում (կամ բոլորը, կամ ոչ մեկը)։"""
+        raise NotImplementedError
+
+    async def columns(self, table: str) -> list[str]:
+        raise NotImplementedError
+
     async def fetchrow(self, sql: str, *args: Any) -> dict | None:
         rows = await self.fetch(sql, *args)
         return rows[0] if rows else None
@@ -65,6 +72,17 @@ class PgDatabase(Database):
         m = re.search(r"(\d+)\s*$", status or "")
         return int(m.group(1)) if m else 0
 
+    async def execute_tx(self, stmts: list[tuple]) -> None:
+        async with self.pool.acquire() as c:
+            async with c.transaction():
+                for sql, *args in stmts:
+                    await c.execute(sql, *args)
+
+    async def columns(self, table: str) -> list[str]:
+        rows = await self.fetch("SELECT column_name FROM information_schema.columns WHERE table_name=$1 "
+                                "ORDER BY ordinal_position", table)
+        return [r["column_name"] for r in rows]
+
 
 def _ts_convert(b: bytes) -> datetime:
     d = datetime.fromisoformat(b.decode())
@@ -102,6 +120,21 @@ class SqliteDatabase(Database):
         async with self.lock:
             cur = self.conn.execute(self._sql(sql), args)
             return cur.rowcount if cur.rowcount is not None else 0
+
+    async def execute_tx(self, stmts: list[tuple]) -> None:
+        async with self.lock:
+            self.conn.execute("BEGIN")
+            try:
+                for sql, *args in stmts:
+                    self.conn.execute(self._sql(sql), args)
+                self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
+
+    async def columns(self, table: str) -> list[str]:
+        async with self.lock:
+            return [r[1] for r in self.conn.execute(f"PRAGMA table_info({table})").fetchall()]
 
     async def close(self) -> None:
         self.conn.close()
@@ -161,4 +194,5 @@ def schema(dialect: str) -> list[str]:
         f"""CREATE TABLE IF NOT EXISTS logs (id {ident1}, time TIMESTAMPTZ, error TEXT, context TEXT)""",
         """CREATE TABLE IF NOT EXISTS updates (update_id BIGINT PRIMARY KEY, time TIMESTAMPTZ)""",
         """CREATE TABLE IF NOT EXISTS admins (chat_id BIGINT PRIMARY KEY, added_by TEXT, created TIMESTAMPTZ)""",
+        """CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)""",
     ]

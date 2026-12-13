@@ -39,6 +39,16 @@ class TG:
             return data
         return data
 
+    async def send_document(self, chat_id: int, filename: str, data: bytes, caption: str = "") -> dict:
+        try:
+            r = await self.client.post(self.base + "sendDocument",
+                                       data={"chat_id": str(chat_id), "caption": caption[:1024], "parse_mode": "HTML"},
+                                       files={"document": (filename, data, "application/gzip")})
+            return r.json()
+        except Exception as e:
+            log.warning("sendDocument error: %s", e)
+            return {"ok": False, "description": str(e)}
+
     async def download(self, file_id: str, max_bytes: int = 20 * 1024 * 1024) -> bytes | None:
         """Telegram-ից ֆայլի ներբեռնում (բոտերի համար՝ մինչև 20 ՄԲ)։"""
         r = await self.call("getFile", file_id=file_id)

@@ -27,6 +27,11 @@ class FakeTG:
     async def download(self, file_id, max_bytes=20 * 1024 * 1024):
         return self.files.get(file_id)
 
+    async def send_document(self, chat_id, filename, data, caption=""):
+        fid = f"DOC{len(self.files)}"
+        self.files[fid] = data
+        return await self.call("sendDocument", chat_id=chat_id, filename=filename, file_id=fid, caption=caption)
+
     async def call(self, method, **p):
         p = {k: v for k, v in p.items() if v is not None}
         self.calls.append((method, p))
